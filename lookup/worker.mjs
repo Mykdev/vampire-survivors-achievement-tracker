@@ -1,11 +1,11 @@
-// Only public Vampire Survivors achievements, with no client credentials or saved profiles.
+// Only public Vampire Survivors achievements. No Steam credentials or persistent profile storage.
 const DASHBOARD = 'https://mykdev.github.io';
 const COMMUNITY = 'https://steamcommunity.com';
 const APP_ID = 1794680;
 const profilePath = /^\/(?:id\/[a-zA-Z0-9_-]{1,64}|profiles\/\d{17})(?:\/achievements\/1794680)?\/?$/;
 const steamID = /^\d{17}$/;
 
-function json(status, body, origin) {
+function json(status, body, origin, retryAfter) {
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store, private',
@@ -13,8 +13,10 @@ function json(status, body, origin) {
     'Referrer-Policy': 'no-referrer',
     'Vary': 'Origin'
   });
+  if (retryAfter) headers.set('Retry-After',String(retryAfter));
   if (origin === DASHBOARD) {
     headers.set('Access-Control-Allow-Origin', DASHBOARD);
+    headers.set('Access-Control-Expose-Headers','Retry-After');
     headers.set('Access-Control-Allow-Methods','POST, OPTIONS');
     headers.set('Access-Control-Allow-Headers','Content-Type');
   }
@@ -93,10 +95,101 @@ async function steamLookup(id) {
   return null;
 }
 
+const WINDOW_MS=60_000, PER_IP=10, GLOBAL=120, CACHE_SECONDS=30;
+const encoder=new TextEncoder();
+const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+
+// A single statement checks both budgets and spends one unit or none.
+// D1 runs the three statements in one transaction, shared across all locations.
+const spendSQL=`INSERT INTO lookup_limits (minute,client_tag,hits)
+ SELECT ?1,?2,1
+ WHERE (SELECT COALESCE(SUM(hits),0) FROM lookup_limits WHERE minute=?1) < ?3
+ ON CONFLICT(minute,client_tag) DO UPDATE SET hits=hits+1 WHERE hits < ?4
+ RETURNING hits`;
+const denied=new Map();
+let fullMinute=-1;
+async function admit(request,env){
+ const minute=Math.floor(Date.now()/WINDOW_MS);
+ const wait=()=>Math.max(1,Math.ceil(((minute+1)*WINDOW_MS-Date.now())/1000));
+ if(minute===fullMinute)return wait();
+ // Only the edge supplies the client address. Never trust a submitted forwarding chain.
+ const ip=request.headers.get('CF-Connecting-IP');
+ if(!env?.DB||!env.NIGHTFALL_RATE_KEY||!ip||ip.length>64||!/^[a-f\d:.]+$/i.test(ip))
+  throw Error('Missing rate limit configuration or client address');
+ const key=await crypto.subtle.importKey('raw',encoder.encode(env.NIGHTFALL_RATE_KEY),
+   {name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const tag=hex(await crypto.subtle.sign('HMAC',key,encoder.encode(minute+'|'+ip)));
+ // Only denials may be decided locally. An allowed request must always reserve a slot.
+ for(const [token,until] of denied)if(until<minute)denied.delete(token);
+ if(denied.get(tag)===minute)return wait();
+ const db=env.DB;
+ const [,spend,total]=await db.batch([
+   db.prepare('DELETE FROM lookup_limits WHERE minute < ?1').bind(minute),
+   db.prepare(spendSQL).bind(minute,tag,GLOBAL,PER_IP),
+   db.prepare('SELECT COALESCE(SUM(hits),0) AS used FROM lookup_limits WHERE minute=?1').bind(minute)
+ ]);
+ const used=total.results[0].used;
+ if(!Number.isInteger(used)||!Array.isArray(spend.results))throw Error('No quota result');
+ if(used>=GLOBAL)fullMinute=minute;
+ const hits=spend.results[0]?.hits;
+ if(hits===PER_IP||!hits)denied.set(tag,minute);
+ return hits?0:wait();
+}
+
+// Store only successful public results. No Steam data or address goes into D1.
+const recent=new Map(),pending=new Map();
+function fresh(data,id){
+ const age=Date.now()/1000-data?.at;
+ return age>=0&&age<CACHE_SECONDS&&steamID.test(data.sid)&&(!steamID.test(id)||id===data.sid);
+}
+function remember(id,data){
+ for(const name of new Set([id,data.sid])){
+  if(recent.size>=GLOBAL*2)recent.delete(recent.keys().next().value);
+  recent.set(name,data);
+ }
+}
+async function edgeKey(origin,id){
+ const digest=hex(await crypto.subtle.digest('SHA-256',encoder.encode(id)));
+ return new Request(origin+'/.nightfall-cache/v1/'+digest);
+}
+async function loadProfile(id,origin){
+ const edge=globalThis.caches?.default;
+ if(edge){
+  try{
+   const saved=await edge.match(await edgeKey(origin,id));
+   const data=saved&&await saved.json();
+   if(data&&fresh(data,id)){remember(id,data);return data}
+  }catch{/* A cache outage must not disable the quota or block a lookup. */}
+ }
+ const data=await steamLookup(id);
+ if(!data)return null;
+ remember(id,data);
+ if(edge){
+  await Promise.all([...new Set([id,data.sid])].map(async name=>{
+   try{
+    const internal=new Response(JSON.stringify(data),{headers:{
+     'Content-Type':'application/json','Cache-Control':'max-age='+CACHE_SECONDS
+    }});
+    await edge.put(await edgeKey(origin,name),internal);
+   }catch{/* A short-lived memory copy is still available. */}
+  }));
+ }
+ return data;
+}
+async function cachedLookup(id,origin){
+ for(const [name,data] of recent)if(!fresh(data,name))recent.delete(name);
+ if(recent.has(id))return recent.get(id);
+ if(pending.has(id))return pending.get(id);
+ const lookup=loadProfile(id,origin);
+ pending.set(id,lookup);
+ try{return await lookup}finally{pending.delete(id)}
+}
+
+
 export default {
-  async fetch(request) {
+  async fetch(request,env) {
     const url=new URL(request.url), origin=request.headers.get('Origin');
-    const reply=(code,data)=>json(code,data,origin);
+    const reply=(code,data,wait)=>json(code,data,origin,wait);
     if (url.pathname==='/' && request.method==='GET') {
       return Response.redirect(DASHBOARD+'/vampire-survivors-achievement-tracker/',302);
     }
@@ -109,11 +202,15 @@ export default {
     let id='';
     try{id=(await textLimit(request.body,80)).trim()}catch{}
     if(!/^[a-zA-Z0-9_-]{1,64}$/.test(id))return reply(400,{error:'Use a Steam custom profile ID or SteamID64.'});
+    let wait;
+    try{wait=await admit(request,env)}
+    catch{return reply(503,{error:'Lookup protection is temporarily unavailable. Please retry shortly.'},15)}
+    if(wait)return reply(429,{error:'Too many lookups. Try again in '+wait+' seconds.'},wait);
     try {
-      const data=await steamLookup(id);
+      const data=await cachedLookup(id,url.origin);
       return data ? reply(200,data) : reply(422,{error:'Steam did not show public achievements. Check your profile link and Game details privacy.'});
     } catch(e) {
-      if(e.message==='Rate limit')return reply(429,{error:'Steam is busy. Wait a minute and retry.'});
+      if(e.message==='Rate limit')return reply(429,{error:'Steam is busy. Wait a minute and retry.'},60);
       return reply(503,{error:'Steam did not respond. Try again shortly. Your saved progress is unchanged.'});
     }
   }

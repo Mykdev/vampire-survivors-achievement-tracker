@@ -28,7 +28,8 @@ const SteamImport = (() => {
     if(Object.keys(data.done).length&&!Object.keys(done).length)
       throw Error('The returned achievements do not match this catalog. Refresh the dashboard and retry.');
     const name=typeof data.name==='string'&&data.name.trim()?data.name.slice(0,80):data.sid;
-    return {sid:data.sid,name,done,at:Math.floor(Date.now()/1000)};
+    const at=Number.isSafeInteger(data.at)&&data.at>0?data.at:Math.floor(Date.now()/1000);
+    return {sid:data.sid,name,done,at};
   }
   async function lookup(user, goals, local=false, signal) {
     const id=profileId(user);
@@ -38,7 +39,12 @@ const SteamImport = (() => {
     if(!response.headers.get('Content-Type')?.includes('application/json'))
       throw Error('The lookup service is unavailable. Try again in a moment.');
     const result=await response.json();
-    if(!response.ok)throw Error(result?.error||'Steam lookup failed. Please try again.');
+    if(!response.ok){
+      const error=Error(result?.error||'Steam lookup failed. Please try again.');
+      const wait=Number(response.headers.get('Retry-After'));
+      if(Number.isSafeInteger(wait)&&wait>0&&wait<=120)error.retryAfter=wait;
+      throw error;
+    }
     return validate(result,id,goals);
   }
   return {profileId, pageUrl, lookup, validate};

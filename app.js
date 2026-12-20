@@ -53,8 +53,9 @@ function profileDialog(){
  '<form id="connect"><label class="field">Steam profile URL or SteamID64<input type="text" id="steamuser" spellcheck="false" autocomplete="off" inputmode="url" maxlength="400" placeholder="https://steamcommunity.com/id/…" value="'+esc(profile?.user?SteamImport.pageUrl(profile.sid).split('/achievements/')[0]:'')+'"></label>'+
  '<p>Paste your public Steam link or the custom name after /id/. Your profile and Game details must be public.</p>'+
  '<div class="line">'+btn('sync',ic('refresh')+(loading?'Reading Steam…':label),'','btn primary',label,loading?'disabled':'')+'</div><div id="error" role="alert">'+esc(err)+'</div></form>'+
- '<p>'+(localServer?'This local copy reads Steam Community directly.':'Nightfall’s online lookup sends the public ID to Steam and returns your Vampire Survivors progress.')+' No password or API key is needed. Progress is saved in this browser.</p>'+
+ '<p>'+(localServer?'This local copy reads Steam Community directly.':'Nightfall reads public progress from Steam. Results may be cached for 30 seconds.')+' No password or API key is needed. Progress is saved in this browser.</p>'+
  '<hr><div class="line">'+btn('manual',profile?'Switch to manual':'Continue manually','','btn')+btn('clearData','Clear saved data','','textbtn')+'</div>');
+ syncButtons();
  if(!loading){$('#steamuser').focus();$('#steamuser').select()}
 }
 
@@ -67,23 +68,55 @@ function confirmClear(){
  location.reload()
 }
 function applyProfile(data,quiet=false){
+ const cached=!localServer&&profile?.sid===data.sid&&profile.at===data.at;
  const isSame=profile?.sid===data.sid,delta=keys(data.done).filter(i=>!got(i)).length;
  const snapshot={done:data.done,name:data.name,sid:data.sid,at:data.at,user:data.sid};
  localStorage.setItem('nightfall.v1.profile',JSON.stringify(snapshot));localStorage.setItem('nightfall.v1.mode','steam');
  if(isSame){profile=snapshot;state.ticks=state.ticks.filter(i=>!got(i));refreshPlan(delta>0);save()}else loadUser(snapshot);
  if(!quiet&&$('#connect')){modal.close();if(location.hash==='#connect')history.replaceState(null,'',location.pathname+location.search)}
- if(!quiet||isSame&&delta)notify(isSame?delta+' new unlocks · '+keys(data.done).length+' on Steam':data.name+' · '+keys(data.done).length+' earned on Steam');
+ if(!quiet&&cached&&!delta)notify('Showing the last Steam result. Refresh again after 30 seconds.');
+ else if(!quiet||isSame&&delta)notify(isSame?delta+' new unlocks · '+keys(data.done).length+' on Steam':data.name+' · '+keys(data.done).length+' earned on Steam');
 }
 function profileError(e){
  err=e.name==='TimeoutError'?'Steam timed out. Try again in a moment.':e.message;
  if($('#error'))$('#error').textContent=err;else notify(err)
 }
-let pendingLookup=null;
+let pendingLookup=null,retryUntil=0,retryTimer=0;
+function retrySeconds(){return Math.max(0,Math.ceil((retryUntil-Date.now())/1000))}
+function syncButtons(){
+ clearTimeout(retryTimer);
+ const wait=retrySeconds();
+ const btn=$('#connect [data-ac=sync]'),refresh=$('[data-ac=refresh]');
+ if(refresh){
+  refresh.disabled=loading||wait>0;
+  refresh.title=wait?'Try again in '+wait+'s':'Sync Steam now';
+  refresh.setAttribute('aria-label',refresh.title);
+ }
+ if(btn){
+  btn.disabled=loading||wait>0;
+  const label=wait?'Try again in '+wait+'s':loading?'Reading Steam…':err?'Try again':profile?'Sync achievements':'Look up achievements';
+  btn.innerHTML=ic('refresh')+label;btn.setAttribute('aria-label',label);
+ }
+ if(wait){
+  const banner=$('#lookupWait');
+  if(banner)banner.textContent='Retry in '+wait+'s. ';
+  retryTimer=setTimeout(syncButtons,1000);
+ }
+ else if(retryUntil){
+  retryUntil=0;
+  if(err){
+   err='';
+   if($('#error'))$('#error').textContent='';
+   $('#lookupWait')?.parentElement.remove();
+   header();
+  }
+ }
+}
 function cancelLookup(){
  pendingLookup?.abort();pendingLookup=null;loading=false
 }
 async function sync(user,quiet=false){
- if(loading)return;
+ if(loading||retrySeconds())return;
  let id;
  try{id=SteamImport.profileId(user)}catch(e){profileError(e);return}
  const control=new AbortController();
@@ -103,14 +136,13 @@ async function sync(user,quiet=false){
   applyProfile(data,quiet)
  }catch(e){
   if(pendingLookup!==control)return;
-  const message=control.signal.aborted?'Steam timed out. Please retry.':e instanceof TypeError?'Cannot reach Steam lookup. Check your connection and retry.':e.message;
+  if(e.retryAfter)retryUntil=Date.now()+e.retryAfter*1000;
+  const message=e.retryAfter?'Steam lookup is temporarily busy.':control.signal.aborted?'Steam timed out. Please retry.':e instanceof TypeError?'Cannot reach Steam lookup. Check your connection and retry.':e.message;
   profileError(Error(message))
  }finally{
   clearTimeout(timer);
   if(pendingLookup===control){
    pendingLookup=null;loading=false;
-   const button=$('#connect [data-ac=sync]');
-   if(button){button.disabled=false;button.innerHTML=ic('refresh')+(err?'Try again':'Sync achievements')}
    if($('#steamuser'))$('#steamuser').disabled=false;
    render()
   }
@@ -120,6 +152,7 @@ async function sync(user,quiet=false){
 const tabs=[['run','run','Run planner'],['goals','trophy','Achievements'],['recipes','book','Evolutions'],['adventure','castle','Adventure']];
 function header(){
  $('#header').innerHTML='<div class="wrap head">'+btn('nav','<img src="./mark.svg" alt=""><span>Nightfall<small>Vampire Survivors</small></span>','run','brand')+'<nav>'+tabs.map(([k,i,t])=>btn('nav',ic(i)+t,k,view===k?'tab active':'tab')).join('')+'</nav><div class="account">'+btn('profile','<span class="steam">'+ic('person',18)+'</span><span class="acct"><strong>'+esc(profile?.name||'Connect Steam')+'</strong><small><i class="dot '+(err||!profile?'offline':'')+'"></i>'+(loading?'Syncing Steam':err?'Sync failed':profile?'Steam synced':'Manual mode')+'</small></span>'+ic('down',14),'','user','Steam profile')+btn('refresh',ic('refresh',16),'','mini '+(loading?'spin':''),'Sync Steam now')+'</div></div>'
+ syncButtons();
 }
 function hero(){
  let n=count(),all=db.goals.length,per=(n/all*100).toFixed(1);
@@ -128,7 +161,7 @@ function hero(){
 }
 function render(){
  header();let body=view==='run'?runView():view==='goals'?goalsView():view==='adventure'?adventureView():recipesView();
- main.innerHTML='<div class="wrap">'+hero()+(err?'<div class="banner">'+esc(err)+' '+btn('profile','Check profile','','textbtn')+'</div>':'')+body+
+ main.innerHTML='<div class="wrap">'+hero()+(err?'<div class="banner">'+esc(err)+' '+(retrySeconds()?'<span id="lookupWait">Retry in '+retrySeconds()+'s. </span>':'')+btn('profile','Check profile','','textbtn')+'</div>':'')+body+
  '<footer><span>Nightfall · Vampire Survivors</span>'+btn('help',ic('info',15)+' How it works & sources','','textbtn')+'</footer></div>'
 }
 function selector(type,obj,n){

@@ -8,7 +8,7 @@ Plan a run around your remaining achievements. Nightfall includes 501 Steam goal
 
 1. Choose **Connect Steam** and paste your Steam Community profile or achievements URL. A custom URL name or SteamID64 also works.
 2. Choose **Look up achievements**. Nightfall hides earned achievements and builds runs from the remaining goals.
-3. After playing, use the refresh button next to your profile. The dashboard also checks for updates on reload.
+3. After playing, use the refresh button next to your profile. The dashboard also checks for updates on reload. Successful lookups can be reused for up to 30 seconds. If you hit a limit, the refresh button shows when you can try again.
 
 Your Steam profile and Game details must be public. No installation, HTML import, sign-in or API key is required. **Continue manually** keeps a separate checklist. If a sync fails, your previous progress and active run stay available.
 
@@ -38,13 +38,19 @@ Suggestions depend on the bundled catalog and your entries. The tracker cannot s
 
 Nightfall remembers your SteamID64, public display name, earned achievements, sync time, pins, checklists and run in browser storage. **Steam profile → Clear saved data** removes Nightfall data from that browser and origin.
 
-On GitHub Pages, the dashboard posts the requested public ID to the [Nightfall lookup service](https://nightfall-steam-lookup.willedsmile9.chatgpt.site/health). It fetches the public Steam Community achievement page for app 1794680 and returns only progress and profile metadata. The service has no profile database, sends no Steam session cookies and marks its responses as non-cacheable. Hosting and Steam providers may process normal request metadata.
+On GitHub Pages, the dashboard posts the requested public ID to the [Nightfall lookup service](https://nightfall-steam-lookup.willedsmile9.chatgpt.site/health). It fetches the public Steam Community achievement page for app 1794680 and returns only progress and profile metadata. Steam profiles are never written to the rate-limit database. Public results may be reused in memory or at the edge for up to 30 seconds. The service sends no Steam login cookies and uses no-store on responses to the browser. Hosting and Steam providers may process normal request metadata.
 
 The optional local version reads Steam Community through the local Python server. Game icons come from Steam and the Vampire Survivors Wiki. Nightfall never writes to Steam or modifies your game.
 
+## Lookup limits
+
+The public service accepts up to 10 valid profile lookups per IP address and 120 total per UTC minute, including cache hits. Shared networks share the IP allowance. Additional lookups receive HTTP 429 with a Retry-After delay. These limits apply to the hosted lookup endpoint. They do not block page views, manual tracking or the optional local launcher.
+
+A shared D1 database stores a counter, the minute and a keyed client identifier that changes each minute. It never receives raw IP addresses, Steam IDs or achievement data. A new minute's first quota check removes previous counters. The service stops before contacting Steam if the counter store is unavailable.
+
 ## Development
 
-Run `node test.cjs` and `node lookup/test.mjs` with Node 18 or newer. The deployed lookup runs separately from static GitHub Pages. Its Worker source is in `lookup/worker.mjs`. The test uses simulated Steam responses and requires no account. To preview the static build, run `python -m http.server 8080 --bind 127.0.0.1` in a clean checkout and open [the preview](http://127.0.0.1:8080/). GitHub Pages can serve the repository root directly from the main branch.
+Run `node test.cjs` and `node lookup/test.mjs` with Node 20+ and Python 3 with SQLite 3.35+ for the in-memory database tests. The deployed lookup runs separately from static GitHub Pages. Its Worker source is in `lookup/worker.mjs`. Apply the migration in `lookup/drizzle/` to the Worker’s D1 binding `DB` and set a private random Worker secret named `NIGHTFALL_RATE_KEY`. Keep it out of source control. The tests use synthetic IPs and simulated Steam responses. To preview the static build, run `python -m http.server 8080 --bind 127.0.0.1` in a clean checkout and open [the preview](http://127.0.0.1:8080/). GitHub Pages can serve the repository root directly from the main branch.
 
 ## References
 
