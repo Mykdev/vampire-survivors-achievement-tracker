@@ -20,11 +20,17 @@ Open [Nightfall locally](http://127.0.0.1:17946/) and choose **Connect Steam**. 
 
 ## Plan a run
 
-- **Suggested runs** groups unfinished goals by compatible characters and stages. Check the starter against your skin and mirror weapon limits, settings and seals in the game.
+- **Suggested runs** builds a fresh list from unfinished achievement requirements. Each card shows the character, stage, weapon levels, passives and settings. Check the starter against your skin and mirror weapon limits and seals in the game.
 - **Compare level-up choices** ranks the options you enter. Selecting an offer advances your level. Use the build slots to add pickups or fix an item level. Undo reverses the latest change.
-- **Achievements** shows prerequisites and lets you pin goals or mark them complete locally. Choose **Local checks** to revisit a check.
+- **Achievements** filters by character, weapon, map or special conditions. Select a goal to see a path through its prerequisites and the other goals it helps unlock. **Load prerequisite run** takes you to a playable step. Choose **Local checks** to revisit a check.
 - **Evolutions** lists ingredients and level requirements. Record an evolution when you actually receive it.
 - **Adventure** tracks the 81 separate Ode to Castlevania objectives. Steam only reports the final achievement.
+
+### How the planner works
+
+Each achievement is a node. Unlock rewards connect it to goals that require that character, stage, relic or item. Some requirements allow several alternatives, such as a starter, a map pickup or an unlocked level-up item. Progress marks nodes complete. The graph is shared by every profile.
+
+The planner generates eligible setups, checks recipe ingredients and reserves inventory space. It compares several ways to pack compatible goals, ranks them by immediate targets and uses progress toward later unlocks to break ties. Cumulative counters and partial checklists appear separately. The ranking is a heuristic and cannot guarantee a minimum number of runs. It assumes the catalog's DLC is available. Purchases, drops and in-game conditions still matter.
 
 Suggestions depend on the bundled catalog and your entries. The tracker cannot see your live game, secret unlocks, partial counters or random offers. New achievements and changes to Steam's page format may require an update.
 
