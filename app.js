@@ -1,0 +1,381 @@
+'use strict';
+const $=s=>document.querySelector(s),main=$('#main'),modal=$('#dialog');
+const localServer=location.protocol==='http:'&&['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='17946';
+let sprites={};
+let db,p,G,C,S,view='run',profile=null,cache=JSON.parse(localStorage.getItem('nightfall.v1.profile')||'null'),state,b,loading=false,err='',undo=[],tmp={},filter={group:'all',show:'open',query:'',sort:'relevance'},recipeQ='',advQ='';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const keys=Object.keys,uniq=a=>[...new Set(a.filter(Boolean))],clamp=(x,l,u)=>Math.max(l,Math.min(u,Math.round(+x||l)));
+const icons={run:'M3 3l5 1 12 12-4 4L4 8z M13 19l6-6M18 18l4 4M9 15l-6 6m2-9 7 7M14 8l5-5 2 1-1 4-4 3',trophy:'M6 3h12v6a6 6 0 0 1-12 0V3M6 5H2v2q0 5 5 5M18 5h4v2q0 5-5 5M12 15v5m-5 1h10',book:'M3 4q5-2 9 1 4-3 9-1v16q-5-2-9 1-4-3-9-1zM12 5v16',castle:'M3 21V4h3v3h3V4h2v6h2V4h2v3h3V4h3v17H3zM10 21v-5q2-4 4 0v5',refresh:'M21 10A9 9 0 1 0 19 18M21 4v6h-6',down:'M6 9l6 6 6-6',next:'M5 12h14m-5-5 5 5-5 5',plus:'M12 5v14M5 12h14',minus:'M5 12h14',close:'M5 5l14 14M19 5 5 19',check:'m4 12 5 5 11-11',star:'M12 2 9 9 2 12l7 3 3 7 3-7 7-3-7-3Z',list:'M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12',search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6',settings:'M3 6h5m4 0h9M3 12h10m4 0h4M3 18h5m4 0h9M8 4v4m9 2v4m-9 2v4',ban:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M6 6l12 12',target:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',undo:'M9 5l-6 6 6 6M4 11h10q7 0 7 9',pin:'M9 3h10m-1 0v6l3 5H4l4-5 1-6M12 14v8',card:'M6 2h13v18H6zM3 6v16h12m-3-15-2 4 2 4 3-4Z',info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5',lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',chest:'M3 10v-2a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v12H3zM3 11h7m4 0h7M10 10h4v4h-4z',person:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2'};
+const ic=(id,size=17)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[id]+'"/></svg>';
+const btn=(ac,label,val='',cls='btn',tip='',more='')=>'<button type="button" class="'+cls+'" data-ac="'+ac+'" data-v="'+esc(val)+'" '+(tip?'title="'+esc(tip)+'" aria-label="'+esc(tip)+'"':'')+' '+more+'>'+label+'</button>';
+const image=(src,title,cls='')=>'<span class="pic '+cls+'" aria-hidden="true"><span>'+esc((title||'?').split(' ').map(x=>x[0]).join('').slice(0,2))+'</span>'+(src?'<img loading="lazy" alt="" src="'+esc(src)+'">':'')+'</span>';
+const art=(obj,cls='')=>image(obj?.art?(localServer?'./art/'+obj.art:sprites[obj.art]?'https://vampire.survivors.wiki'+sprites[obj.art]:''):'',obj?.name||obj?.match,cls);
+const medal=g=>{const m=C[g.match]||G[g.match]||S[g.match]||G[g.targets[0]]||C[g.people[0]]||S[g.stage];return m?.art?art(m,'medal'):image(/^[\da-f]+[.]jpg$/i.test(g.icon)?'https://shared.fastly.steamstatic.com/community_assets/images/apps/1794680/'+g.icon:'',g.match,'medal')};
+document.addEventListener('error',ev=>{if(ev.target.tagName==='IMG')ev.target.remove()},true);
+const options=(values,picked)=>values.map(([v,name])=>'<option value="'+esc(v)+'" '+(v==picked?'selected':'')+'>'+esc(name)+'</option>').join('');
+const note=text=>'<div class="note">'+ic('info',15)+'<span>'+text+'</span></div>';
+const empty=text=>'<div class="empty">'+text+'</div>';
+const badge=(t,c='')=>'<span class="badge '+c+'">'+esc(t)+'</span>';
+const search=(id,ph,val='')=>'<label class="search">'+ic('search')+'<input autocomplete="off" type="search" id="'+id+'" placeholder="'+esc(ph)+'" value="'+esc(val)+'" aria-label="'+esc(ph)+'"></label>';
+const slotNames={weapon:'Weapons',passive:'Passives',arcana:'Arcanas'};
+const stamp=()=>profile?'nightfall.v1.'+profile.sid:'nightfall.v1.manual';
+const got=id=>!!profile?.done[id],done=id=>got(id)||state.ticks.includes(id);
+const goal=id=>p.goalMap.get(+id);
+const count=()=>db.goals.filter(g=>done(g.id)).length;
+const missing=()=>db.goals.length-count();
+const current=()=>db.routes[b.route];
+const reason=n=>{let id=p.source(n);return id&&!done(id)&&!b.items[n]?goal(id)?.desc:''};
+function save(){state.run=b;localStorage.setItem(stamp(),JSON.stringify(state))}
+function stash(){undo.push(JSON.stringify([b,state.lines]));if(undo.length>50)undo.shift()}
+function notify(t){$('#toast').textContent=t;$('#toast').classList.add('show');clearTimeout(notify.t);notify.t=setTimeout(()=>$('#toast').classList.remove('show'),3500)}
+function open(title,body,wide=false){
+ modal.innerHTML='<div class="modalhead"><h2 id="modal-title">'+esc(title)+'</h2>'+btn('close',ic('close'),'','mini','Close')+'</div><div class="modalbody">'+body+'</div>';modal.className=wide?'wide':'';
+ if(!modal.open)modal.showModal();modal.scrollTop=0;
+ const first=modal.querySelector('input[type=search]');if(first)first.focus()
+}
+function loadUser(data){
+ profile=data;
+ state=JSON.parse(localStorage.getItem(stamp())||'null')||{ticks:[],adv:[],run:null,pinned:[]};
+ state.ticks=state.ticks.filter(i=>!got(i));state.lines??=[];
+ const r=profile?p.bestRuns(done)[0]:null;
+ b=state.run||(r?p.fresh(r.char,r.stage,r.i):p.fresh('Antonio Belpaese','Mad Forest'));
+ undo=[];save()
+}
+function profileDialog(){
+ const stamp=profile?new Date(profile.at*1000).toLocaleString():'';
+ const input='<label class="field">Steam custom ID, SteamID64 or profile link<input type="text" id="steamuser" autocomplete="off" maxlength="260" placeholder="steamcommunity.com/id/…" value="'+esc(profile?.user||'')+'"></label>';
+ const actions=localServer?
+  '<p>Use the ID after /id/ in your Steam URL. Game details must be public for direct sync.</p><div class="line">'+btn('sync',ic('refresh')+(loading?'Syncing…':'Sync achievements'),'','btn primary')+'</div>':
+  '<div class="line">'+btn('sync','Open Steam achievements ↗','','btn')+'</div>'+
+  '<div class="importSteps">On Steam, press <b>Ctrl+S</b> (Mac ⌘S) and choose <b>Webpage, HTML Only</b>. Return here and select that file. If you already saved a page, skip the ID.</div>'+
+  '<label class="field">Import saved achievements<input id="steamfile" type="file" accept=".html,.htm,text/html"></label>'+
+  '<p>The file is read in this browser and never uploaded. Import a fresh copy after a run. For direct sync, use the <a href="https://github.com/Mykdev/vampire-survivors-achievement-tracker#direct-steam-sync" target="_blank" rel="noopener noreferrer">local launcher</a>.</p>';
+ open('Steam profile','<form id="connect">'+input+actions+'<div id="error" role="alert">'+esc(err)+'</div></form>'+
+ (profile?'<hr><strong>'+esc(profile.name)+'</strong><p>'+keys(profile.done).length+' earned on Steam · '+(localServer?'Synced ':'Imported ')+esc(stamp)+'</p><a target="_blank" rel="noopener noreferrer" href="'+esc(SteamImport.pageUrl(profile.sid))+'">View on Steam ↗</a>':'')+
+ '<hr><div class="line">'+btn('manual',profile?'Switch to manual':'Continue manually','','btn')+
+ btn('clearData','Clear saved data','','textbtn')+'</div><p>Progress and profiles are saved in this browser. Nightfall never changes your game or Steam account.</p>')
+}
+function clearData(){
+ open('Clear saved data?', '<p>Remove every Nightfall profile, run and checklist saved in this browser for this site? This cannot be undone. Steam achievements stay intact.</p><div class="actions">'+btn('profile','Cancel')+btn('confirmClear','Clear Nightfall data','','btn primary')+'</div>')
+}
+function confirmClear(){
+ for(const key of Object.keys(localStorage))if(key.startsWith('nightfall.v1.'))localStorage.removeItem(key);
+ location.reload()
+}
+function applyProfile(data,quiet=false){
+ const isSame=profile?.sid===data.sid,delta=keys(data.done).filter(i=>!got(i)).length;
+ const snapshot={done:data.done,name:data.name,sid:data.sid,at:data.at,user:data.sid};
+ localStorage.setItem('nightfall.v1.profile',JSON.stringify(snapshot));localStorage.setItem('nightfall.v1.mode','steam');
+ if(isSame){profile=snapshot;state.ticks=state.ticks.filter(i=>!got(i));save()}else loadUser(snapshot);
+ if($('#connect'))modal.close();
+ if(!quiet||isSame&&delta)notify(isSame?delta+' new unlocks · '+keys(data.done).length+' on Steam':data.name+' · '+keys(data.done).length+' earned on Steam');
+}
+function profileError(e){
+ err=e.name==='TimeoutError'?'Steam timed out. Try again in a moment.':e.message;
+ if($('#error'))$('#error').textContent=err;else notify(err)
+}
+async function importFile(input){
+ const file=input.files[0];if(!file||loading)return;
+ try{
+  if(file.size>12*1024*1024)throw Error('Choose a Steam HTML page smaller than 12 MB.');
+  err='';loading=true;
+  const data=SteamImport.readPage(await file.text(),db.goals);
+  applyProfile(data)
+ }catch(e){profileError(e)}
+ finally{loading=false;input.value='';render()}
+}
+async function sync(user,quiet=false){
+ if(loading)return;
+ let id;
+ try{id=SteamImport.profileId(user)}catch(e){profileError(e);return}
+ if(!localServer){
+  err='';if($('#error'))$('#error').textContent='';
+  window.open(SteamImport.pageUrl(id),'_blank','noopener,noreferrer');
+  return
+ }
+ loading=true;err='';header();const sub=$('#connect [data-ac=sync]');if(sub){sub.textContent='Syncing…';sub.disabled=true}
+ try{
+  const res=await fetch('./api/profile?user='+encodeURIComponent(id),{signal:AbortSignal.timeout(22000)});
+  const data=await res.json();if(!res.ok)throw Error(data.error||'Steam returned no profile.');
+  applyProfile(data,quiet)
+ }catch(e){profileError(e)}
+ finally{loading=false;if(sub){sub.disabled=false;sub.innerHTML=ic('refresh')+'Sync achievements'}render()}
+}
+const tabs=[['run','run','Run planner'],['goals','trophy','Achievements'],['recipes','book','Evolutions'],['adventure','castle','Adventure']];
+function header(){
+ $('#header').innerHTML='<div class="wrap head">'+btn('nav','<img src="./mark.svg" alt=""><span>Nightfall<small>Vampire Survivors</small></span>','run','brand')+'<nav>'+tabs.map(([k,i,t])=>btn('nav',ic(i)+t,k,view===k?'tab active':'tab')).join('')+'</nav><div class="account">'+btn('profile','<span class="steam">'+ic('person',18)+'</span><span class="acct"><strong>'+esc(profile?.name||(localServer?'Connect Steam':'Import Steam'))+'</strong><small><i class="dot '+(err||!profile?'offline':'')+'"></i>'+(loading?'Syncing Steam':err?'Sync failed':profile?(localServer?'Steam synced':'Imported'):'Manual mode')+'</small></span>'+ic('down',14),'','user','Steam profile')+btn('refresh',ic('refresh',16),'','mini '+(loading?'spin':''),localServer?'Sync Steam now':'Import Steam progress')+'</div></div>'
+}
+function hero(){
+ let n=count(),all=db.goals.length,per=(n/all*100).toFixed(1);
+ return '<div class="hero"><div><div class="eyebrow"><span class="orn"></span>'+(profile?'Steam achievements':'Manual checklist')+'</div><h1>'+tabs.find(t=>t[0]===view)[2]+(view==='adventure'?' · Castlevania':'')+'</h1><div class="meterline"><strong>'+n+' <em>/ '+all+'</em></strong><div class="bar"><i style="width:'+per+'%"></i></div><b>'+per+'%</b><span>'+missing()+' left'+(state.ticks.length?' · '+state.ticks.length+' local':'')+'</span></div></div>'+
+ (view==='run'?btn('plans',ic('list',19)+'Suggested runs'+ic('next'),'','btn gold'):'')+'</div>'
+}
+function render(){
+ header();let body=view==='run'?runView():view==='goals'?goalsView():view==='adventure'?adventureView():recipesView();
+ main.innerHTML='<div class="wrap">'+hero()+(err?'<div class="banner">'+esc(err)+' '+btn('profile','Check profile','','textbtn')+'</div>':'')+body+
+ '<footer><span>Nightfall · Vampire Survivors</span>'+btn('help',ic('info',15)+' How it works & sources','','textbtn')+'</footer></div>'
+}
+function selector(type,obj,n){
+ return btn('select',(obj?art(obj,type):ic(type==='char'?'person':'castle',28))+'<span><small>'+(type==='char'?'Character':'Stage')+'</small><strong>'+esc(n||'Choose one')+'</strong></span>'+ic('down'),type,'selector','Change '+(type==='char'?'character':'stage'))
+}
+function slots(type,max){
+ const items=p.entries(b,type),filled=items.map(n=>btn('edit',art(G[n])+(G[n].max>1?'<span class="lvl '+(b.items[n]===G[n].max?'max':'')+'">'+(b.items[n]===G[n].max?'MAX':'Lv '+b.items[n])+'</span>':'')+(b.seals.includes(n)?ic('ban'):'')+'<span class="slotname">'+esc(n)+'</span>',n,'slot filled',n+' · Level '+b.items[n]+' of '+G[n].max+' · Edit'));
+ const title='Add '+(type==='arcana'?'Arcana':type);
+ return '<section class="slotblock '+type+'"><div class="slothead"><span>'+slotNames[type]+'</span><small>'+items.length+' / '+max+'</small>'+btn('select',ic('plus',14)+(items.length>=max?'Extra':'Add'),type,'textbtn',title)+'</div><div class="slotgrid">'+filled.join('')+Array.from({length:Math.max(0,max-items.length)},(_,i)=>btn('select',ic('plus',21),type,'slot',title+' '+(items.length+i+1))).join('')+'</div></section>'
+}
+function cardTitle(i,t,right=''){return '<div class="cardtitle"><h2>'+ic(i,21)+t+'</h2>'+right+'</div>'}
+function setName(g){return db.groups[g.group]||'Extra Content'}
+function smallGoal(g,full=false){
+ let missing=p.prereq(g,done),local=state.ticks.includes(g.id),pin=state.pinned.includes(g.id),ok=done(g.id);
+ return '<div class="goal '+(ok?'cleared':'')+'">'+btn('detail',medal(g)+'<span class="gcopy">'+(full?'<small>'+esc(setName(g))+'</small>':'')+'<strong>'+esc(g.name.replace(/^EXTRA: /,''))+'</strong><span>'+esc(g.desc)+'</span>'+
+ (ok?badge(local?'Local check':'Steam earned','mint'):missing.length?badge('Needs '+goal(missing[0])?.match,'warn'):current()?.ids.includes(g.id)&&[3586,3589,3592,3338,3088].includes(g.id)?badge('Cumulative'):'')+'</span>',g.id,'goalbody')+
+ (full&&!ok?btn('pin',ic('pin'),g.id,'mini bare '+(pin?'lit':''),pin?'Unpin':'Pin goal'):'')+
+ (got(g.id)?'<span class="earned">'+ic('check')+'</span>':btn('tick',ok?ic('check',16):'',g.id,'tick '+(ok?'yes':''),ok?'Undo local check':'Mark '+g.match+' done locally'))+'</div>'
+}
+function pickRow(x,i){
+ const n=x.n,it=G[n],have=b.items[n],ok=p.fit(b,n);
+ return '<div class="pick '+(i===0?'best':'')+'">'+art(it)+'<div class="grow"><strong>'+esc(n)+(have?' <em>Lv '+(have+1)+'</em>':'')+'</strong><span>'+esc(x.why)+'</span></div>'+btn('pick',ic('plus',16)+(have?'Level':'Take'),n,i===0?'btn primary sm':'btn sm','Pick '+n,ok?'':'disabled')+'</div>'
+}
+function routeBody(r){
+ if(!r)return '';
+ const msg=r.i===11?'Level Fibonacci Spritz to 6 for its achievement. Keep going to 9, max Outer Saboteur to 9, then open an evolution chest for Royal Flush.\nMove east for the map and Bill’s coffin. Break flying carriers for Barriers, RapidFires and Grenades. Defeat Taka. At 27:00 follow the red arrow to the northeast city arena for Big Fuzz.':r.body;
+ return '<div class="steps">'+msg.split('\n').map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>'
+}
+function runView(){
+ const {live,picks,goalsHere,blocked}=p.advice(b,done),r=current(),gate=p.charGate(b.char),starter=C[b.char]?.start||[],ready=live.filter(r=>r.ready),sealed=live.filter(r=>r.sealed||r.lack.some(([n])=>b.seals.includes(n)));
+ const targets=uniq([...b.focus,...state.pinned]).filter(i=>!done(i));
+ let warnings='';
+ if(r?.i===1&&(!b.settings.Inverse||!b.settings['Random Events']||!b.settings['Random Level Ups']||b.settings.Endless))warnings+=note('This Boss Rash challenge needs Inverse, Random Events and Random Level Ups on, Endless off.');
+ if(r?.inverse&&!b.settings.Inverse)warnings+=note('Turn on Inverse to match this route.');
+ if(gate&&!done(gate))warnings+=note('Steam still shows '+btn('detail',esc(b.char),gate,'textbtn')+' locked. '+esc(goal(gate)?.desc));
+ if(b.settings['Random Level Ups']&&r?.i!==1)warnings+=note('Random Level Ups is on. Turn it off in game to choose your items manually.');
+ if(sealed.length)warnings+=note('Check your seals for '+esc(sealed.map(x=>x.out).join(', '))+'.');
+ if(blocked.length){const n=blocked[0];warnings+=note(n==='Mart-Hello'&&b.stage==='Biggus Discus'?'Get Mart-Hello south of spawn. Add it as a weapon after the pickup.':esc(n)+' may need a starter or a map pickup. '+esc(reason(n)||'Check the character selector.'))}
+ const compare=btn('compare',ic('card',18)+'Compare level-up choices','','btn compare');
+ const list=goalsHere.map(g=>smallGoal(g)).join('')||empty('Choose a character and stage, or plan a locked achievement.');
+ return '<div class="columns"><div class="stack"><section class="panel build">'+cardTitle('run','Current build','<div class="line">'+btn('undo',ic('undo'),'', 'mini bare','Undo last build change',undo.length?'':'disabled')+btn('reset',ic('refresh',15)+'New run','','textbtn')+'</div>')+
+ '<div class="selectors">'+selector('char',C[b.char],b.char)+selector('stage',S[b.stage],b.stage)+'</div>'+
+ '<div class="levelrow"><label for="level">Level</label><div class="counter">'+btn('level',ic('minus',14),-1,'','Decrease level')+'<input id="level" type="number" min="1" max="999999" value="'+b.level+'">'+btn('level',ic('plus',14),1,'','Increase level')+'</div><span class="flex"></span>'+btn('setup',ic('settings',16)+'Settings','','textbtn')+btn('seals',ic('ban',15)+'Seals'+(b.seals.length?' ('+b.seals.length+')':''),'','textbtn')+'</div>'+
+ slots('weapon',b.slots)+slots('passive',6)+slots('arcana',3)+
+ (starter.length?'<div class="tip">Starter · '+esc((r?.start?.length?r.start:starter).join(' + '))+' is equipped at level 1. Tap a slot to edit its level.</div>':'')+
+ '</section><section class="panel evolive">'+cardTitle('book','Evolution paths',btn('nav','All recipes '+ic('next',15),'recipes','textbtn'))+(b.recipe?'<div class="line">Target · '+esc(b.recipe)+btn('unrecipe','Clear','','textbtn')+'</div>':'')+
+ (b.recipe&&!live.some(v=>v.out===b.recipe)?p.chain(b.recipe).filter(r=>!b.history.includes(r.out)&&!b.items[r.out]).map(r=>recipeRow(r,true)).join(''):'')+(live.length?live.map(v=>recipeRow(v,true)).join(''):b.recipe?'':empty('Add a base weapon to see its evolution.'))+'</section>'+
+ (targets.length?'<section class="panel">'+cardTitle('pin','Pinned goals')+targets.map(id=>smallGoal(goal(id),true)).join('')+'</section>':'')+'</div>'+
+ '<div class="stack"><section class="panel picks">'+cardTitle('star','Next picks',badge('Lv '+b.level))+
+ warnings+(ready.length?ready.map(r=>btn('evolve',ic('chest')+'Record '+esc(r.out),r.out,'btn ready','Record the evolution after opening a suitable chest')).join(''):'')+
+ (picks.length?picks.slice(0,3).map(pickRow).join(''):empty('No regular upgrades left to recommend. Check your chests and stage goals.'))+compare+'</section>'+
+ '<section class="panel here">'+cardTitle('trophy','This run',badge(goalsHere.length+' goals','golden'))+(r?routeBody(r):'<p class="muted">Matches for your character, stage and current gear. Select a goal for instructions.</p>')+list+'</section></div></div>'
+}
+function recipeRow(r,live=false){
+ const {ready,lack,req,note:hint,sealed}=p.check(b,r);
+ const rows=req.map(([n,l])=>'<span class="ing '+(b.items[n]>=l?'have':'')+'" title="'+esc(n)+'">'+art(G[n])+'<span>'+esc(n)+'<small>'+(b.items[n]?'Lv '+b.items[n]+' / '+l:l===1?'Hold · Lv 1':'Lv '+l)+(b.seals.includes(n)?' · Sealed':'')+'</small></span></span>').join('<b class="op">+</b>');
+ const recorded=b.items[r.out]||b.history.includes(r.out);
+ const action=recorded?badge('Recorded','mint'):ready?btn('evolve','Record',r.out,'btn sm ready'):btn('recipe',b.recipe===r.out?'Tracking':'Track',r.out,'btn sm');
+ const tech=G[r.out]?.dlc==='Emerald Diorama'?'Learn the required tech as well. See the route for the relevant skill.':'';
+ return '<div class="recipe"><div class="formula">'+rows+'<b class="op">'+ic('next')+'</b><span class="ing result">'+art(G[r.out])+'<span>'+esc(r.out)+'<small>'+(sealed?'Sealed':recorded?'Obtained':ready?'Check evolution chest':lack.length+' needed')+'</small></span></span></div>'+action+
+ ((r.note||tech||hint)?'<p class="hint">'+esc(r.note||hint||tech)+'</p>':'')+'</div>'
+}
+function recipesView(){
+ return '<section class="panel"><div class="filters">'+search('recipeq','Search weapon, passive, result or DLC',recipeQ)+btn('nav','Current build '+ic('next'),'run','btn')+'</div><p class="muted">Track a recipe to prioritize its ingredients. Use Record only after the evolution happens in game. Special items and Emerald techs may have extra conditions.</p><div id="booklist">'+recipesList()+'</div></section>'
+}
+function recipesList(){
+ const rs=db.recipes.filter(r=>p.clean([r.out,...r.w,...keys(r.p),G[r.out]?.dlc].join(' ')).includes(p.clean(recipeQ)));
+ const score=r=>Number(b.recipe===r.out)*10+Number(p.check(b,r).ready)*5+Number(r.w.some(n=>b.items[n]))*2+Number(keys(r.p).some(n=>b.items[n]));
+ return '<div class="sub">'+rs.length+' recipes</div>'+(rs.sort((a,c)=>score(c)-score(a)).map(r=>recipeRow(r)).join('')||empty('No matching recipes.'))
+}
+function goalsView(){
+ let sets=[['all','All sets'],...Object.entries(db.groups).filter(([i])=>db.goals.some(g=>g.group==i))];
+ return '<div class="goalpage"><aside class="panel groups">'+cardTitle('list','Collections')+sets.map(([id,n])=>{
+ const gg=db.goals.filter(g=>id==='all'||g.group==id),left=gg.filter(g=>!done(g.id)).length;
+ return btn('group',(db.badges[id]?art({art:db.badges[id],name:n}):ic(id==='all'?'trophy':id==0?'castle':'star'))+'<span>'+esc(n)+'</span><small>'+(left||'✓')+'</small>',id,'group '+(filter.group==id?'chosen':''))}).join('')+'</aside><section class="panel goalpanel"><div class="filters">'+search('goalq','Search achievement, weapon, character or stage',filter.query)+'<select id="show" aria-label="Achievement status">'+options([['open','Remaining'],['all','All achievements'],['pins','Pinned'],['done','Completed'],['local','Local checks']],filter.show)+'</select><select id="order" aria-label="Sort achievements">'+options([['relevance','Build first'],['name','Name'],['set','By set']],filter.sort)+'</select></div><div id="goalitems">'+goalList()+'</div></section></div>'
+}
+function goalList(){
+ const live=new Set(p.advice(b,done).goalsHere.map(g=>g.id)),q=p.clean(filter.query);
+ let gg=db.goals.filter(g=>(filter.group==='all'||filter.group==g.group)&&({open:!done(g.id),done:done(g.id),all:true,local:state.ticks.includes(g.id),pins:state.pinned.includes(g.id)&&!done(g.id)})[filter.show]);
+ gg=gg.filter(g=>!q||p.clean([g.name,g.desc,g.stage,setName(g),...g.people,...g.targets,...g.roots,...g.starters,...g.targets.flatMap(n=>p.chain(n).flatMap(r=>keys(r.p)))].join(' ')).includes(q));
+ const score=g=>Number(state.pinned.includes(g.id))*4+Number(live.has(g.id))*2+Number(!p.prereq(g,done).length);
+ if(filter.sort==='name')gg.sort((a,c)=>a.name.localeCompare(c.name));
+ if(filter.sort==='relevance')gg.sort((a,c)=>score(c)-score(a));
+ return '<div class="sub">'+gg.length+' '+(gg.length===1?'achievement':'achievements')+' · '+esc(db.groups[filter.group]||'All sets')+'</div>'+(gg.map(g=>smallGoal(g,true)).join('')||empty('No goals match these filters. '+btn('clearFilters','Reset filters','','textbtn')))
+}
+function adventureView(){
+ return '<section class="panel">'+cardTitle('castle','Ode to Castlevania',badge(state.adv.length+' / 81','golden'))+
+ '<p>Track the separate Adventure Progress menu here. Steam reports only the final achievement. These checks are saved locally.</p>'+
+ (done(3600)?note('Adventure completion is already checked.'):note('Aim for level 100 to open the Planar Bazaar. On the final run, carry Vampire Killer as Richter in the Throne Room at 25:00. Complete every Progress entry once.'))+
+ '<div class="filters">'+search('advq','Search Adventure objectives',advQ)+btn('advshow',state.showAdv?'Hide completed':'Show completed')+'</div><div id="advitems">'+advs()+'</div></section>'
+}
+function advs(){
+ const map={};db.adventure.forEach((t,i)=>{
+ if(!state.showAdv&&state.adv.includes(i)||!p.clean(t).includes(p.clean(advQ)))return;
+ let k=/coffin/i.test(t)?'Coffins':/^(Evolve|Obtain|Fully)/.test(t)?'Evolutions':/^Survive/.test(t)?'Survival':/^(Defeat|Wield)/.test(t)?'Battles':/Find/.test(t)?'Pickups':'Levels';
+ (map[k]??=[]).push(btn('adv',(state.adv.includes(i)?ic('check'):'<i></i>')+esc(t),i,'adv '+(state.adv.includes(i)?'checked':'')))
+ });return keys(map).map(k=>'<h3>'+k+'</h3>'+map[k].join('')).join('')||empty(state.adv.length===81?'All 81 checked. Sync Steam to verify the achievement.':'No matching goals.')
+}
+function family(id){
+ const lines=db.families[id];if(!lines)return '';
+ return '<h3>Evolution checklist · '+lines.filter(n=>state.lines.includes(n)).length+' / '+lines.length+'</h3><p>Steam only reports the full set. Check individual evolutions here or record them during a run.</p>'+
+ lines.map(n=>'<div class="family">'+btn('line',state.lines.includes(n)?ic('check',16):'',n,'tick '+(state.lines.includes(n)?'yes':''),'Check '+n)+'<span>'+esc(p.byResult[n].w.join(' + '))+' → '+esc(n)+'</span>'+btn('recipe','Track',n,'btn sm')+'</div>').join('')
+}
+function detail(id){
+ const g=goal(id),route=g.route,needs=p.prereq(g,done),cs=g.people.length?g.people:g.starters,build=p.nextRun(g,b,done);
+ const recipes=uniq(g.targets.flatMap(n=>p.chain(n)));
+ const steps=uniq([...cs.map(p.charGate),...needs]).filter(i=>i!==id&&!done(i));
+ tmp={detail:id};open(g.match,'<div class="intro">'+medal(g)+'<div>'+badge(setName(g))+'<p>'+esc(g.desc)+'</p></div></div>'+
+ (cs.length?'<h3>'+(g.people.length?'Character':'Characters with matching starters')+'</h3><div class="chips">'+cs.map(n=>btn('chooseChar',art(C[n])+esc(n),n,'chip')).join('')+'</div>':'')+
+ (g.stage?'<p><b>Stage</b> · '+esc(g.stage)+'</p>':'')+
+ (steps.length?'<h3>Related unlocks still missing</h3>'+steps.map(i=>smallGoal(goal(i))).join(''):'')+
+ family(id)+(recipes.length?'<h3>Evolution requirements</h3>'+recipes.map(r=>recipeRow(r)).join(''):'')+
+ (route?'<h3>Route · '+esc(route.title)+'</h3>'+routeBody(route):'')+
+ '<div class="actions">'+(g.id===3600?btn('nav','Open Adventure checklist','adventure','btn primary'):g.adv?'':btn('planGoal','Plan with '+esc(build.char),id,'btn primary'))+
+ (!done(g.id)?btn('pin',state.pinned.includes(id)?'Unpin':'Pin goal',id):'')+(!got(id)?btn('tick',done(id)?'Undo check':'Mark done locally',id):badge('Steam earned','mint'))+'</div>',true)
+}
+function showPlans(){
+ const plans=p.bestRuns(done);
+ open('Suggested runs','<p>Ordered by remaining goals you can combine. Pickup totals may span several runs. Steam does not expose partial counters, purchases or secret unlocks.</p>'+search('planq','Find a stage, character or achievement')+'<div id="planlist">'+plans.map(r=>{
+ const gated=r.needs.length?'Check '+r.needs.map(i=>goal(i).match).join(', '):'';
+ return '<div class="plan" data-q="'+esc(p.clean([r.char,r.stage,r.title,...r.ids.map(i=>goal(i).name)].join(' ')))+'">'+art(C[r.char],'big')+'<div class="grow"><strong>'+esc(r.char)+' · '+esc(r.stage)+'</strong><span>'+(r.title.split('·')[1]?.trim()===r.stage?'':esc(r.title.split('·')[1]||'')+' · ')+r.ids.length+' targets'+(r.bonus.length?' including '+r.bonus.length+' cumulative':'')+'</span><p>'+esc(r.ids.map(i=>goal(i).match).join(' · '))+'</p>'+(gated?badge(gated,'warn'):'')+'</div>'+btn('useplan','Load '+ic('next',15),r.i,'btn sm')+'</div>'
+ }).join('')+'</div><p id="noPlans" '+(plans.length?'hidden':'')+'>No matching bundled runs. Open an individual achievement for its requirements.</p>',true)
+}
+function itemLabel(n){
+ const it=G[n];if(b.items[n])return b.items[n]>=it.max?'Max level':'Lv '+b.items[n]+' → '+(b.items[n]+1);
+ if(b.seals.includes(n))return 'Sealed in planner';
+ if(it.evo)return 'Evolution · record after chest';
+ if(it.special)return 'Special item';
+ if(reason(n))return 'Pool unlock missing';
+ return (it.type==='arcana'?(it.dark?'Darkana':'Arcana'):it.dlc||slotNames[it.type])+' · max '+it.max
+}
+function selectorDialog(type){
+ tmp={type,query:'',offered:[],filter:'all'};
+ const choice=type==='compare',seal=type==='seal';
+ open(({char:'Choose character',stage:'Choose stage',compare:'Compare level-up choices',seal:'Edit seals'})[type]||'Add '+slotNames[type]?.toLowerCase(),
+ (choice?'<p>Enter up to five items you actually see. Pick one to record it and advance your level.</p><div id="choices"></div>':seal?'<p>Mark items you sealed in the game. Suggestions will exclude them.</p>':'')+
+ '<div class="filters">'+search('pickq',choice?'Search offered weapons or passives…':'Search by name or DLC…')+(['char','weapon','compare','passive','seal'].includes(type)?'<select id="pickfilter" aria-label="Filter items">'+options(type==='char'?[['all','All characters'],['free','Likely available'],['locked','Missing unlock']]:[['all','All items'],['free','Likely available'],['evo','Evolutions'],['seals','Sealed only']],'all')+'</select>':'')+'</div><div id="picklist"></div>',true);pickerList()
+}
+function pickerList(){
+ const {type,query,offered,filter:f}=tmp,q=p.clean(query),map=type==='char'?C:type==='stage'?S:G;
+ const rec=p.advice(b,done).picks,rank=n=>rec.find(t=>t.n===n)?.score||0;
+ const list=keys(map).filter(n=>{
+  const obj=map[n],t=obj.type;
+  if(map===G&&type!=='seal'&&(type==='compare'?(t==='arcana'||obj.evo&&!b.items[n]||offered.includes(n)||!p.fit(b,n)):t!==type))return false;
+  if(f==='free'&&(map===C?p.charGate(n)&&!done(p.charGate(n)):!p.available(n,b,done)||b.seals.includes(n)))return false;
+  if(f==='locked'&&(!p.charGate(n)||done(p.charGate(n))))return false;
+  if(f==='evo'&&!obj.evo||f==='seals'&&!b.seals.includes(n))return false;
+  return !q||p.clean([n,obj.dlc,...(obj.start||[])].join(' ')).includes(q)
+ });
+ const score=n=>(q&&p.clean(n).startsWith(q)?600:0)+(map===G?(type==='seal'&&b.seals.includes(n)?300:0)+rank(n)-(G[n].evo||G[n].special?20:0):map===C&&p.charGate(n)&&!done(p.charGate(n))?-10:0);
+ list.sort((a,c)=>score(c)-score(a)||a.localeCompare(c));
+ $('#picklist').innerHTML='<div class="sub">'+list.length+' matches</div><div class="picker">'+list.slice(0,100).map(n=>{
+  const obj=map[n],info=map===C?(obj.start.join(' + ')||'Special starter')+(p.charGate(n)&&!done(p.charGate(n))?' · Locked':''):map===S?(obj.minutes?obj.minutes+' min · ':'')+(obj.dlc||'Base game'):itemLabel(n);
+  return btn('chosen',art(obj,type)+'<span><strong>'+esc(n)+'</strong><small>'+esc(info)+'</small></span>',n,'choice '+((type==='seal'&&b.seals.includes(n))?'sealed':''))}).join('')+'</div>'+(list.length>100?'<p>Showing the first 100. Type more to narrow the list.</p>':list.length?'':empty('No matching choices. Check your filters or slot limits.'));
+ if(type==='compare'){
+ const lineup=offered.map(n=>rec.find(x=>x.n===n)||{n,score:b.items[n]?12:0,why:b.items[n]?'Upgrade owned item':'No tracked combo · consider rerolling'}).sort((a,c)=>c.score-a.score);
+ $('#choices').innerHTML=lineup.map((x,i)=>'<div class="comparepick">'+pickRow(x,i)+btn('dropOffer',ic('close',15),x.n,'mini bare','Remove '+x.n)+'</div>').join('')
+ }
+}
+function edit(n){
+ let it=G[n],starter=(current()?.start||C[b.char]?.start||[]).includes(n);
+ open(n,'<div class="intro">'+art(it,'big')+'<div>'+badge(slotNames[it.type])+' '+(starter?badge('Starter','golden'):'')+'<p>'+esc(it.dlc||'')+'</p></div></div>'+
+ (it.max>1?'<h3>Current item level</h3><div class="chips">'+Array.from({length:Math.min(30,it.max)},(_,i)=>btn('itemLevel',i===it.max-1?'Max · '+it.max:i+1,i+1,'btn '+(b.items[n]===i+1?'gold':''))).join('')+'</div>':'')+
+ p.from(n).map(r=>recipeRow(r,true)).join('')+'<div class="actions">'+(b.items[n]<it.max?btn('pick',ic('plus')+'Level up',n,'btn primary'):'')+btn('remove','Remove from build',n)+'</div>');tmp={item:n}
+}
+function showSetup(){
+ open('Run settings','<p>Mirror the settings on the stage selection screen. These switches only change the planner.</p><label class="field">Weapon limit<select id="slots">'+options([1,2,3,4,5,6].map(i=>[i,i]),b.slots)+'</select></label><div class="togglelist">'+keys(b.settings).map(n=>'<label><input type="checkbox" data-setting="'+n+'" '+(b.settings[n]?'checked':'')+'>'+esc(n)+'</label>').join('')+'</div>'+note('Use manual level-ups for planned builds. Switch off Endless for stage clears. Use Inverse only if the goal calls for it. Check Collection seals before starting.')+'<div class="actions">'+btn('saveSettings','Save settings','','btn primary')+'</div>')
+}
+function seals(){
+ const a=p.advice(b,done),hold=uniq([...keys(b.items),...a.reserve,...a.live.map(r=>r.out),...a.picks.slice(0,3).map(x=>x.n),...a.goalsHere.flatMap(g=>g.targets)]);
+ const suggest=keys(G).filter(n=>G[n].type==='weapon'&&G[n].base&&!G[n].special&&!G[n].evo&&!hold.includes(n)&&!b.seals.includes(n)&&!a.goalsHere.some(g=>g.roots.includes(n))).slice(0,10);
+ const chip=n=>btn('toggleSeal',art(G[n])+esc(n)+(b.seals.includes(n)?ic('close',13):ic('ban',13)),n,'chip');
+ open('Seal planner','<p>Set the same seals in <b>Collection</b> before you start. This list filters future recommendations. Keep the character’s starter, desired evolutions and required passives open.</p><h3>Keep available</h3><div class="chips">'+hold.filter(n=>G[n]).map(n=>b.seals.includes(n)?chip(n):'<span class="chip">'+art(G[n])+esc(n)+'</span>').join('')+'</div><h3>Optional seals for this build</h3><div class="chips">'+suggest.map(chip).join('')+'</div><h3>Recorded seals · '+b.seals.length+'</h3><div class="chips">'+b.seals.map(chip).join('')+'</div><div class="actions">'+btn('select','Edit all seals','seal','btn primary')+btn('clearSeals','Clear list')+'</div>',true)
+}
+function help(){open('How Nightfall works','<p><b>Steam profile</b> · '+(localServer?'Enter your public profile ID or link to sync.':'Open your Steam achievements, save the page as HTML Only, then import it here.')+' Confirmed achievements are hidden by default. A checkmark tracks a goal locally until Steam confirms it. Use Achievements → Local checks to undo one.</p><p><b>Load a run</b> to set the character, its default starter, and a stage. The tracker cannot see your save, random choices, secret unlocks or purchases. Edit slots to match alternate skins, stage pickups or gifts. Level changes from picks are automatic. Undo reverses the last build edit.</p><p><b>Compare choices</b> ranks the items you enter. Daily challenges, special conditions, technique unlocks and chests must be verified in game. “Record” means you have actually seen the evolution.</p><p>Run bundles are suggestions for overlapping goals. Steam can confirm a goal only after a sync. Adventure steps are independent.</p><hr><p>Steam Community provides achievement names, icons and public progress. Reference data and artwork belong to their respective creators.</p><div class="sources">'+[
+ ['Steam achievements','https://steamcommunity.com/stats/1794680/achievements/'],['Character index','https://justgameguides.com/game/vampire-survivors/characters'],['Evolution data','https://justgameguides.com/game/vampire-survivors/evolutions'],['Weapon sprites and mechanics','https://vampire.survivors.wiki/w/Weapons'],['Adventure checklist','https://justgameguides.com/game/vampire-survivors/adventures/ode-to-castlevania'],['Castlevania walkthrough','https://en.seinanities.com/2026/12/vampire-survivors-ode-to-castlevania-guide-part-1.html']].map(([k,v])=>'<a href="'+v+'" target="_blank" rel="noopener noreferrer">'+k+' ↗</a>').join('')+'</div>')}
+function restart(next){
+ stash();next.seals=b.seals.slice();b=next;view='run';save();modal.close();render();window.scrollTo(0,0)
+}
+function chooseChar(n){
+ const newb=p.fresh(n,b.stage,p.routesFor(n,b.stage)[0]?.i??-1);
+ newb.settings={...b.settings};newb.slots=b.slots;
+ restart(newb);notify('Loaded '+n+'. Undo restores your previous build.')
+}
+function recorded(){save();modal.close();render()}
+function tickList(list,i){const j=list.indexOf(i);if(j===-1)list.push(i);else list.splice(j,1)}
+function addItem(n,advance=false){
+ if(!G[n])return;
+ if(advance&&!p.fit(b,n)){notify('Check your weapon slots, level or seals.');return}
+ if(!advance&&b.items[n]){edit(n);return}
+ stash();b.items[n]=Math.min(G[n].max,(b.items[n]||0)+1);
+ if(advance)b.level++;b.seals=b.seals.filter(x=>x!==n);
+ recorded();notify(n+' · Lv '+b.items[n]+(advance?' · Run level '+b.level:''))
+}
+const actions={
+ nav:n=>{view=n;modal.close();render();window.scrollTo(0,0)},
+ close:()=>modal.close(),profile:profileDialog,help,clearData,confirmClear,refresh:()=>localServer&&profile?sync(profile.user):profileDialog(),sync:()=>sync($('#steamuser').value),
+ manual:()=>{localStorage.setItem('nightfall.v1.mode','manual');err='';loadUser(null);modal.close();render()},
+ reset:()=>open('New run','<p>Replace this build. Your achievement progress, pinned goals and seals stay saved. Undo restores your last build.</p><div class="actions">'+btn('fresh','Empty build','','btn primary')+btn('repeat','Same setup')+btn('plans','Suggested runs')+'</div>'),
+ fresh:()=>restart(p.fresh()),repeat:()=>{const r=p.fresh(b.char,b.stage,b.route);r.settings=b.settings;r.slots=b.slots;restart(r)},
+ undo:()=>{if(undo.length){[b,state.lines]=JSON.parse(undo.pop());recorded()}},
+ select:selectorDialog,compare:()=>selectorDialog('compare'),setup:showSetup,seals,
+ saveSettings:()=>{stash();b.slots=+$('#slots').value;modal.querySelectorAll('[data-setting]').forEach(el=>b.settings[el.dataset.setting]=el.checked);recorded()},
+ toggleSeal:n=>{stash();tickList(b.seals,n);save();render();seals()},
+ clearSeals:()=>{stash();b.seals=[];save();render();seals()},
+ plans:showPlans,useplan:i=>{let r=db.routes[+i];restart(p.fresh(r.char,r.stage,+i))},
+ chooseChar,
+ chosen:n=>{
+ const t=tmp.type;
+ if(t==='compare'){if(tmp.offered.length<5)tmp.offered.push(n);else{notify('Remove a choice to add another.');return}$('#pickq').value=tmp.query='';pickerList();$('#pickq').focus();return}
+ if(t==='seal'){stash();tickList(b.seals,n);save();render();pickerList();return}
+ if(t==='char'){chooseChar(n);return}
+ if(t==='stage'){stash();b.stage=n;b.route=p.routesFor(b.char,n)[0]?.i??-1;recorded();return}
+ addItem(n)
+ },
+ dropOffer:n=>{tmp.offered=tmp.offered.filter(v=>v!==n);pickerList()},
+ edit,pick:n=>addItem(n,true),remove:n=>{stash();delete b.items[n];recorded()},
+ itemLevel:i=>{stash();b.items[tmp.item]=+i;recorded()},
+ level:i=>{stash();b.level=clamp(b.level+(+i),1,999999);save();render()},
+ evolve:n=>{stash();if(p.evolve(b,p.byResult[n])){if(!state.lines.includes(n))state.lines.push(n);if(n===b.recipe)delete b.recipe;recorded();notify('Recorded '+n+' · Sync after the run')}else{undo.pop();notify('Check the requirements first.')}},
+ recipe:n=>{stash();b.recipe=n;view='run';recorded();window.scrollTo(0,0);notify('Tracking '+n)},unrecipe:()=>{stash();delete b.recipe;recorded()},
+ group:i=>{filter.group=i;render()},clearFilters:()=>{filter={group:'all',show:'open',query:'',sort:'relevance'};render()},
+ tick:i=>{if(got(i))return;tickList(state.ticks,+i);recorded();notify(done(i)?'Checked locally. Steam progress is unchanged.':'Local check removed.')},
+ pin:i=>{tickList(state.pinned,+i);recorded();notify(state.pinned.includes(+i)?'Pinned to your run planner.':'Pin removed.')},
+ line:n=>{tickList(state.lines,n);save();const top=modal.scrollTop;detail(tmp.detail);modal.scrollTop=top},
+ detail:i=>detail(+i),planGoal:i=>{const r=p.nextRun(goal(i),b,done);if(r.char===b.char&&r.stage===b.stage&&r.route===b.route){stash();b.focus=uniq([...b.focus,+i]);view='run';recorded()}else{r.focus=[+i];restart(r)}window.scrollTo(0,0)},
+ adv:i=>{tickList(state.adv,+i);save();render()},advshow:()=>{state.showAdv=!state.showAdv;save();render()}
+};
+document.addEventListener('click',e=>{
+ const button=e.target.closest('button[data-ac]');
+ if(button)actions[button.dataset.ac]?.(button.dataset.v);
+ if(e.target===modal&&e.offsetX>=0){let r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}
+});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='connect')actions.sync()});
+document.addEventListener('input',e=>{
+ const {id,value:v}=e.target;
+ if(id==='goalq'){filter.query=v;$('#goalitems').innerHTML=goalList()}
+ if(id==='recipeq'){recipeQ=v;$('#booklist').innerHTML=recipesList()}
+ if(id==='advq'){advQ=v;$('#advitems').innerHTML=advs()}
+ if(id==='pickq'){tmp.query=v;pickerList()}
+ if(id==='planq'){
+ let count=0;modal.querySelectorAll('[data-q]').forEach(item=>{item.hidden=!item.dataset.q.includes(p.clean(v));if(!item.hidden)count++});$('#noPlans').hidden=!!count
+ }
+});
+document.addEventListener('change',e=>{
+ const {id,value:v}=e.target;
+ if(id==='steamfile')importFile(e.target);
+ if(id==='show'||id==='order'){filter[id==='order'?'sort':'show']=v;$('#goalitems').innerHTML=goalList()}
+ if(id==='pickfilter'){tmp.filter=v;pickerList()}
+ if(id==='level'){stash();b.level=clamp(v,1,999999);save();render()}
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target.id==='pickq'&&$('#picklist .choice'))$('#picklist .choice').click();
+ if(e.key==='Enter'&&e.target.id==='level')e.target.blur();
+ if(e.key==='Escape'&&!modal.open&&document.activeElement.tagName==='INPUT')document.activeElement.blur()
+});
+async function init(){
+ db=await (await fetch('./catalog.json')).json();p=makePlanner(db);G=db.gear;C=db.chars;S=db.stages;
+ if(!localServer)sprites=await fetch('./art.json').then(r=>r.json()).catch(()=>({}));
+ const manual=localStorage.getItem('nightfall.v1.mode')==='manual';
+ loadUser(manual?null:cache);
+ render();
+ if(profile&&localServer)sync(profile.user,true)
+}
+init().catch(e=>{main.innerHTML=empty('Unable to load the planner. Reload the app. '+esc(e.message));console.error(e)})
+

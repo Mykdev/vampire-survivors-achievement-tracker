@@ -1,0 +1,26 @@
+# Private files, working data and local configuration
+.art/
+__pycache__/
+*.py[cod]
+*.log
+*.txt
+!Cinzel-LICENSE.txt
+.env*
+*.pem
+*.key
+*.zip
+*.html
+!index.html
+*.htm
+*.mhtml
+*_files/
+*.json
+!art.json
+!catalog.json
+.DS_Store
+Thumbs.db
+work/
+outputs/
+.vscode/
+.idea/
+node_modules/
