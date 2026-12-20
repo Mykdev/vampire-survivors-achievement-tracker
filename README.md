@@ -20,8 +20,9 @@ Open [Nightfall locally](http://127.0.0.1:17946/) and choose **Connect Steam**. 
 
 ## Plan a run
 
-- **Suggested runs** builds a fresh list from unfinished achievement requirements. Each card shows the character, stage, weapon levels, passives and settings. Check the starter against your skin and mirror weapon limits and seals in the game.
-- **Compare level-up choices** ranks the options you enter. Selecting an offer advances your level. Use the build slots to add pickups or fix an item level. Undo reverses the latest change.
+- **Suggested runs** combines unfinished goals by character, stage, starter, equipment and settings. Match your weapon limit and seals to the game.
+- **Still to pick** shows all missing weapons, passives and cards. Map items, boss drops, gifts and items that need another weapon are labeled separately. Select an item to add it. Click an equipped slot to edit its level.
+- **Compare new items** ranks unequipped choices. Undo reverses the latest build change.
 - **Achievements** filters by character, weapon, map or special conditions. Select a goal to see a path through its prerequisites and the other goals it helps unlock. **Load prerequisite run** takes you to a playable step. Choose **Local checks** to revisit a check.
 - **Evolutions** lists ingredients and level requirements. Record an evolution when you actually receive it.
 - **Adventure** tracks the 81 separate Ode to Castlevania objectives. Steam only reports the final achievement.

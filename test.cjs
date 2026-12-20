@@ -154,8 +154,119 @@ for(const done of [empty,have(280,778,1544),i=>i<3000,i=>i%2===0,i=>i%3!==0,mixe
   const b=p.buildPlan(r),a=p.advice(b,done);
   assert.deepEqual(sorted(r.ids),sorted(a.goalsHere.map(g=>g.id)),r.char+' '+r.stage);
   assert.ok(a.picks.every(x=>x.ids.length&&x.ids.every(i=>all.includes(i)&&!done(i))&&p.fit(b,x.n)));
+  assert.ok(a.shopping.every(x=>!b.items[x.n]&&!b.history.includes(x.n)));
+  assert.equal(new Set(a.shopping.map(x=>x.n)).size,a.shopping.length);
+  const required=Object.keys(a.plan.gear).filter(n=>!b.items[n]);
+  assert.deepEqual(a.shopping.map(x=>x.n).sort(),required.sort(),r.char+' missing gear');
   const items=[...new Set([...Object.keys(r.gear),...Object.keys(b.items)])];
   for(const [type,max] of [['weapon',r.slots],['passive',6],['arcana',3]])assert.ok(items.filter(n=>db.gear[n].type===type).length<=max);
  }
 }
-console.log('Passed',db.goals.length,'nodes,',Object.keys(db.chars).length,'characters,',db.recipes.length,'recipes and',samples,'generated run checks.');
+// Exercise every last-achievement scenario. A fully evidenced checklist or
+// an outside-run action has no additional build to manufacture.
+let individual=0,external=0;
+for(const g of db.goals){
+ const done=except(g.id),r=first(done,{goal:g.id});
+ if(!r){
+  assert.ok(g.kind==='Milestone'||g.adv||[3840,4357].includes(g.id)||
+    db.families[g.id]&&!p.pendingLines(g.id,done).length,'Unroutable '+g.id);
+  external++;continue
+ }
+ individual++;
+ const b=p.buildPlan(r),a=p.advice(b,done);
+ assert.deepEqual([...r.ids,...r.bonus],[g.id],g.name);
+ assert.deepEqual([...a.goalsHere,...a.side].map(x=>x.id),[g.id],g.name);
+ assert.deepEqual(a.blocked,[],g.name);
+ for(const [n,lv] of Object.entries(r.gear))assert.ok(lv>0&&lv<=db.gear[n].max,g.name+' / '+n);
+ for(const [k,v] of Object.entries(g.mode))assert.equal(b.settings[k],v,g.name);
+ if(g.stage)assert.equal(b.stage,g.stage,g.name);
+ if(g.people.length)assert.ok(g.people.includes(b.char),g.name);
+}
+assert.equal(individual+external,501);
+assert.deepEqual(db.goals.filter(g=>g.adv).map(g=>g.id),[1816,1817,2570,3600]);
+for(const pair of [[778,783],[1819,1820],[1555,1564],[1032,1292],[1033,1292]]){
+ const r=first(except(...pair));
+ assert.deepEqual(sorted(r.ids),sorted(pair));
+ if(pair.includes(1564)){
+  assert.equal(r.char,'Eleanor Uziron');
+  assert.ok(r.outputs.includes('SpellStrom'));
+ }
+}
+for(const [c,n,id] of [['Tsunanori Mido','Splashers',4379],['Bonnie Blair','Kick',4383],
+ ['Formina Franklyn','Eagle Gun',4611],['Diva No. 5','Twin Dragon',4615],['Siugnas','Sanguine Star',4622]]){
+ assert.ok(!p.starts(c,except(id)).flat().includes(n));
+ assert.ok(p.starts(c,complete).flat().includes(n));
+ const weaponGoal=p.source(n),done=except(id,weaponGoal);
+ for(const r of p.bestRuns(done))assert.ok(r.char!==c||!r.start.includes(n));
+}
+assert.ok(first(except(4636,4615,4614),{goal:4636}).ids.includes(4615));
+for(const [id,count] of [[4636,11],[4637,7]]){
+ const done=except(id),r=first(done,{goal:id,seals:['Fleuret']});
+ assert.equal(new Set(r.learn.map(n=>p.techs[n])).size,count);
+ assert.ok(!r.gear.Fleuret);
+ assert.ok(r.learn.every(n=>p.techs[n]&&(r.gear[n]||r.outputs.includes(n))));
+ assert.deepEqual(p.advice(p.buildPlan(r),done).plan.learn,r.learn);
+ assert.ok(!first(done,{goal:id,slots:1}));
+}
+assert.ok(p.prereq(at(1293),except(1280)).includes(1280));
+for(const id of [797,1029,1035,1045]){
+ const route=first(except(id,1295),{goal:id});
+ assert.equal(route.settings.Endless,false);
+ for(const n of ['Clock Lancet','Laurel'])assert.equal(route.gear[n],db.gear[n].max);
+ assert.equal(first(except(id)).settings.Endless,true);
+}
+r=first(except(1821));
+assert.equal(r.slots,1);
+assert.equal(r.gear['Empty Tome'],5);
+assert.equal(r.settings.Arcanas,true);
+let guidance=p.advice(p.buildPlan(r),except(1821));
+assert.ok(guidance.pickups.some(x=>x.how==='Arcana selection'));
+assert.ok(guidance.picks.every(x=>db.gear[x.n].type!=='arcana'));
+assert.ok(!first(except(1821),{seals:['Empty Tome']}));
+assert.equal(first(except(2569)).char,'Queen Sigma');
+for(const id of [4890,4895,5377])assert.ok(p.prereq(at(id),except(1819)).includes(1819));
+assert.equal(p.source('Amimic'),4892);
+assert.equal(p.source('Everything to Lose'),5377);
+assert.deepEqual(first(except(4894)).gear,{Garneton:8,Spinach:5});
+assert.equal(first(except(4888)).gear['Parm Aegis'],db.gear['Parm Aegis'].max);
+assert.equal(first(except(5377)).settings.Inverse,true);
+assert.equal(first(except(4881,4876),{goal:4881}).stage,'The Lycaeum');
+b=p.buildPlan(first(except(4881,4883)));
+delete b.items['Penshin Fatcha'];b.items['Tonno Subito']=1;
+assert.equal(p.advice(b,except(4881,4883)).plan.gear['Tonno Subito'],6);
+assert.deepEqual(p.advice(b,except(4881,4883)).shopping,[]);
+const six=except(1036);
+b=p.buildPlan(first(six));
+const allGear=p.advice(b,six).shopping;
+assert.ok(allGear.length>3);
+assert.ok(allGear.every(x=>!b.items[x.n]));
+b.items[allGear[0].n]=1;
+assert.ok(!p.advice(b,six).shopping.some(x=>x.n===allGear[0].n));
+b=p.fresh('Antonio Belpaese','Mad Forest');
+b.recipe='Bloody Tear';
+assert.deepEqual(p.advice(b,complete).shopping.map(x=>x.n),['Hollow Heart']);
+b.items['Hollow Heart']=1;
+assert.equal(p.advice(b,complete).shopping.length,0);
+assert.equal(p.check(b,p.byResult['Bloody Tear']).ready,false);
+b.items.Whip=8;
+assert.equal(p.check(b,p.byResult['Bloody Tear']).ready,true);
+assert.equal(p.lineSource('Bloody Tear',have(283)),283);
+assert.ok(!p.lineDone('Bloody Tear',have(258)));
+assert.ok(p.lineDone('Thunderbolt Spear',have(3842)));
+assert.ok(p.lineDone('Wrecking Ball',have(3842)));
+const lateSpells=[3850,4103,4104,4105,4357];
+r=first(except(...lateSpells,4127),{goal:3850});
+assert.ok(r.ids.includes(4127));assert.equal(r.char,'Richter Belmont');
+assert.equal(r.stage,'Ode to Castlevania');
+assert.ok(!r.ids.includes(3850));
+r=first(except(...lateSpells),{goal:3850});
+assert.ok(r.ids.includes(3850)&&r.ids.includes(4357));
+assert.ok(!r.bonus.includes(3850));
+assert.equal(p.method('Hex',p.fresh('','Ode to Castlevania'),except(4105)),'Boss drop');
+assert.equal(p.method('Hex',p.fresh('','Ode to Castlevania'),except(4105,4127)),'');
+r=first(except(3842),{slots:1});
+assert.ok(r.bonus.includes(3842)&&!r.ids.includes(3842));
+assert.ok(first(except(3842),{slots:1,lines:[r.steps[0][1]]}).ids.includes(3842));
+assert.equal(first(except(3843,3610),{goal:3843}).char,'Shanoa');
+assert.ok(first(except(3843,3610),{goal:3843,lines:[p.partKey('Shanoa')]}).ids.includes(3610));
+console.log('Passed',db.goals.length,'nodes,',Object.keys(db.chars).length,'characters,',db.recipes.length,'recipes,',samples,'generated runs,',individual,'individual builds and',external,'outside-run or evidenced goals.');
