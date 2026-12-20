@@ -9,7 +9,6 @@ HERE=Path(__file__).resolve().parent
 PORT=17946
 ORIGIN='http://127.0.0.1:'+str(PORT)
 APP=1794680
-CACHE=HERE/'.art'
 LOCK=threading.Lock()
 RECENT={}
 def profile_path(value):
@@ -74,12 +73,12 @@ class Server(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
-    def send(self,code,body,kind='application/json',cache=False):
+    def send(self,code,body,kind='application/json'):
         if not isinstance(body,bytes):body=json.dumps(body,ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header('Content-Type',kind)
         self.send_header('Content-Length',str(len(body)))
-        self.send_header('Cache-Control','public,max-age=604800' if cache else 'no-store')
+        self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data: https://shared.fastly.steamstatic.com https://vampire.survivors.wiki; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
@@ -95,31 +94,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:return self.send(422,{'error':str(e)})
             except Exception:return self.send(503,{'error':'Steam is unavailable. Check your connection and try again. Saved progress is unchanged.'})
         if u.path=='/api/health':return self.send(200,{'app':'nightfall'})
-        if u.path.startswith('/art/'):
-            token=u.path.split('/')[-1]
-            if token not in ART:return self.send(404,{})
-            f=CACHE/(token+'.png')
-            try:
-                if not f.exists():
-                    with SLOTS:
-                        if not f.exists():
-                            b=request_bytes('https://vampire.survivors.wiki'+ART[token],500000,6)
-                            if not b.startswith(b'\x89PNG\r\n\x1a\n'):return self.send(404,{})
-                            try:
-                                CACHE.mkdir(exist_ok=True)
-                                tmp=f.with_suffix('.'+str(threading.get_ident()))
-                                tmp.write_bytes(b);tmp.replace(f)
-                            except OSError:return self.send(200,b,'image/png',True)
-                return self.send(200,f.read_bytes(),'image/png',True)
-            except Exception:return self.send(404,{})
         files={'/steam.js':('steam.js','text/javascript; charset=utf-8'),'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css'),'/catalog.json':('catalog.json','application/json'),'/mark.svg':('mark.svg','image/svg+xml'),'/sky.svg':('sky.svg','image/svg+xml'),'/logic.js':('logic.js','text/javascript; charset=utf-8'),'/cinzel.ttf':('cinzel.ttf','font/ttf')}
         if u.path in files:
             file,typ=files[u.path]
             if (HERE/file).is_file():return self.send(200,(HERE/file).read_bytes(),typ)
         return self.send(404,{'error':'Not found'})
 if __name__=='__main__':
-    ART=json.loads((HERE/'art.json').read_text('utf8'))
-    SLOTS=threading.BoundedSemaphore(5)
     try: server=Server(('127.0.0.1',PORT),Handler)
     except OSError:
         try:

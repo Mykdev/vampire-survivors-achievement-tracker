@@ -41,7 +41,7 @@ Nightfall remembers your SteamID64, public display name, earned achievements, sy
 
 On GitHub Pages, the dashboard posts the requested public ID to the [Nightfall lookup service](https://nightfall-steam-lookup.willedsmile9.chatgpt.site/health). It fetches the public Steam Community achievement page for app 1794680 and returns only progress and profile metadata. Steam profiles are never written to the rate-limit database. Public results may be reused in memory or at the edge for up to 30 seconds. The service sends no Steam login cookies and uses no-store on responses to the browser. Hosting and Steam providers may process normal request metadata.
 
-The optional local version reads Steam Community through the local Python server. Game icons come from Steam and the Vampire Survivors Wiki. Nightfall never writes to Steam or modifies your game.
+The optional local version reads Steam Community through the local Python server. The interface uses locally drawn SVG symbols. It does not fetch game sprites or Steam artwork. Nightfall never writes to Steam or modifies your game.
 
 ## Lookup limits
 
@@ -52,6 +52,12 @@ A shared D1 database stores a counter, the minute and a keyed client identifier 
 ## Development
 
 Run `node test.cjs` and `node lookup/test.mjs` with Node 20+ and Python 3 with SQLite 3.35+ for the in-memory database tests. The deployed lookup runs separately from static GitHub Pages. Its Worker source is in `lookup/worker.mjs`. Apply the migration in `lookup/drizzle/` to the Worker’s D1 binding `DB` and set a private random Worker secret named `NIGHTFALL_RATE_KEY`. Keep it out of source control. The tests use synthetic IPs and simulated Steam responses. To preview the static build, run `python -m http.server 8080 --bind 127.0.0.1` in a clean checkout and open [the preview](http://127.0.0.1:8080/). GitHub Pages can serve the repository root directly from the main branch.
+
+## Project notice
+
+Nightfall is an unofficial fan guide independent of poncle, Valve and the DLC rights holders. Results are estimates and may change with new game versions. The [disclaimer and privacy notice](https://mykdev.github.io/vampire-survivors-achievement-tracker/#disclaimer) explains data handling, clearing saved progress and reporting rights concerns. Opening the site loads your browser’s saved progress. Only the lookup and refresh controls request Steam data.
+
+For corrections and removal requests, use [project issues](https://github.com/Mykdev/vampire-survivors-achievement-tracker/issues). Reports are public. Do not include personal details, credentials or account identifiers.
 
 ## References
 
