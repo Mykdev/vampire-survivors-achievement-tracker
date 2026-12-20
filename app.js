@@ -28,7 +28,7 @@ const reason=n=>{let id=p.source(n);return id&&!done(id)&&!b.items[n]?goal(id)?.
 function save(){state.run=b;localStorage.setItem(stamp(),JSON.stringify(state))}
 function stash(){undo.push(JSON.stringify([b,state.lines]));if(undo.length>50)undo.shift()}
 function notify(t){$('#toast').textContent=t;$('#toast').classList.add('show');clearTimeout(notify.t);notify.t=setTimeout(()=>$('#toast').classList.remove('show'),3500)}
-function open(title,body,wide=false){
+function openDialog(title,body,wide=false){
  modal.innerHTML='<div class="modalhead"><h2 id="modal-title">'+esc(title)+'</h2>'+btn('close',ic('close'),'','mini','Close')+'</div><div class="modalbody">'+body+'</div>';modal.className=wide?'wide':'';
  if(!modal.open)modal.showModal();modal.scrollTop=0;
  const first=modal.querySelector('input[type=search]');if(first)first.focus()
@@ -50,13 +50,13 @@ function profileDialog(){
   '<div class="importSteps">On Steam, press <b>Ctrl+S</b> (Mac ⌘S) and choose <b>Webpage, HTML Only</b>. Return here and select that file. If you already saved a page, skip the ID.</div>'+
   '<label class="field">Import saved achievements<input id="steamfile" type="file" accept=".html,.htm,text/html"></label>'+
   '<p>The file is read in this browser and never uploaded. Import a fresh copy after a run. For direct sync, use the <a href="https://github.com/Mykdev/vampire-survivors-achievement-tracker#direct-steam-sync" target="_blank" rel="noopener noreferrer">local launcher</a>.</p>';
- open('Steam profile','<form id="connect">'+input+actions+'<div id="error" role="alert">'+esc(err)+'</div></form>'+
+ openDialog('Steam profile','<form id="connect">'+input+actions+'<div id="error" role="alert">'+esc(err)+'</div></form>'+
  (profile?'<hr><strong>'+esc(profile.name)+'</strong><p>'+keys(profile.done).length+' earned on Steam · '+(localServer?'Synced ':'Imported ')+esc(stamp)+'</p><a target="_blank" rel="noopener noreferrer" href="'+esc(SteamImport.pageUrl(profile.sid))+'">View on Steam ↗</a>':'')+
  '<hr><div class="line">'+btn('manual',profile?'Switch to manual':'Continue manually','','btn')+
  btn('clearData','Clear saved data','','textbtn')+'</div><p>Progress and profiles are saved in this browser. Nightfall never changes your game or Steam account.</p>')
 }
 function clearData(){
- open('Clear saved data?', '<p>Remove every Nightfall profile, run and checklist saved in this browser for this site? This cannot be undone. Steam achievements stay intact.</p><div class="actions">'+btn('profile','Cancel')+btn('confirmClear','Clear Nightfall data','','btn primary')+'</div>')
+ openDialog('Clear saved data?', '<p>Remove every Nightfall profile, run and checklist saved in this browser for this site? This cannot be undone. Steam achievements stay intact.</p><div class="actions">'+btn('profile','Cancel')+btn('confirmClear','Clear Nightfall data','','btn primary')+'</div>')
 }
 function confirmClear(){
  for(const key of Object.keys(localStorage))if(key.startsWith('nightfall.v1.'))localStorage.removeItem(key);
@@ -220,7 +220,7 @@ function detail(id){
  const g=goal(id),route=g.route,needs=p.prereq(g,done),cs=g.people.length?g.people:g.starters,build=p.nextRun(g,b,done);
  const recipes=uniq(g.targets.flatMap(n=>p.chain(n)));
  const steps=uniq([...cs.map(p.charGate),...needs]).filter(i=>i!==id&&!done(i));
- tmp={detail:id};open(g.match,'<div class="intro">'+medal(g)+'<div>'+badge(setName(g))+'<p>'+esc(g.desc)+'</p></div></div>'+
+ tmp={detail:id};openDialog(g.match,'<div class="intro">'+medal(g)+'<div>'+badge(setName(g))+'<p>'+esc(g.desc)+'</p></div></div>'+
  (cs.length?'<h3>'+(g.people.length?'Character':'Characters with matching starters')+'</h3><div class="chips">'+cs.map(n=>btn('chooseChar',art(C[n])+esc(n),n,'chip')).join('')+'</div>':'')+
  (g.stage?'<p><b>Stage</b> · '+esc(g.stage)+'</p>':'')+
  (steps.length?'<h3>Related unlocks still missing</h3>'+steps.map(i=>smallGoal(goal(i))).join(''):'')+
@@ -231,7 +231,7 @@ function detail(id){
 }
 function showPlans(){
  const plans=p.bestRuns(done);
- open('Suggested runs','<p>Ordered by remaining goals you can combine. Pickup totals may span several runs. Steam does not expose partial counters, purchases or secret unlocks.</p>'+search('planq','Find a stage, character or achievement')+'<div id="planlist">'+plans.map(r=>{
+ openDialog('Suggested runs','<p>Ordered by remaining goals you can combine. Pickup totals may span several runs. Steam does not expose partial counters, purchases or secret unlocks.</p>'+search('planq','Find a stage, character or achievement')+'<div id="planlist">'+plans.map(r=>{
  const gated=r.needs.length?'Check '+r.needs.map(i=>goal(i).match).join(', '):'';
  return '<div class="plan" data-q="'+esc(p.clean([r.char,r.stage,r.title,...r.ids.map(i=>goal(i).name)].join(' ')))+'">'+art(C[r.char],'big')+'<div class="grow"><strong>'+esc(r.char)+' · '+esc(r.stage)+'</strong><span>'+(r.title.split('·')[1]?.trim()===r.stage?'':esc(r.title.split('·')[1]||'')+' · ')+r.ids.length+' targets'+(r.bonus.length?' including '+r.bonus.length+' cumulative':'')+'</span><p>'+esc(r.ids.map(i=>goal(i).match).join(' · '))+'</p>'+(gated?badge(gated,'warn'):'')+'</div>'+btn('useplan','Load '+ic('next',15),r.i,'btn sm')+'</div>'
  }).join('')+'</div><p id="noPlans" '+(plans.length?'hidden':'')+'>No matching bundled runs. Open an individual achievement for its requirements.</p>',true)
@@ -247,7 +247,7 @@ function itemLabel(n){
 function selectorDialog(type){
  tmp={type,query:'',offered:[],filter:'all'};
  const choice=type==='compare',seal=type==='seal';
- open(({char:'Choose character',stage:'Choose stage',compare:'Compare level-up choices',seal:'Edit seals'})[type]||'Add '+slotNames[type]?.toLowerCase(),
+ openDialog(({char:'Choose character',stage:'Choose stage',compare:'Compare level-up choices',seal:'Edit seals'})[type]||'Add '+slotNames[type]?.toLowerCase(),
  (choice?'<p>Enter up to five items you actually see. Pick one to record it and advance your level.</p><div id="choices"></div>':seal?'<p>Mark items you sealed in the game. Suggestions will exclude them.</p>':'')+
  '<div class="filters">'+search('pickq',choice?'Search offered weapons or passives…':'Search by name or DLC…')+(['char','weapon','compare','passive','seal'].includes(type)?'<select id="pickfilter" aria-label="Filter items">'+options(type==='char'?[['all','All characters'],['free','Likely available'],['locked','Missing unlock']]:[['all','All items'],['free','Likely available'],['evo','Evolutions'],['seals','Sealed only']],'all')+'</select>':'')+'</div><div id="picklist"></div>',true);pickerList()
 }
@@ -274,20 +274,20 @@ function pickerList(){
 }
 function edit(n){
  let it=G[n],starter=(current()?.start||C[b.char]?.start||[]).includes(n);
- open(n,'<div class="intro">'+art(it,'big')+'<div>'+badge(slotNames[it.type])+' '+(starter?badge('Starter','golden'):'')+'<p>'+esc(it.dlc||'')+'</p></div></div>'+
+ openDialog(n,'<div class="intro">'+art(it,'big')+'<div>'+badge(slotNames[it.type])+' '+(starter?badge('Starter','golden'):'')+'<p>'+esc(it.dlc||'')+'</p></div></div>'+
  (it.max>1?'<h3>Current item level</h3><div class="chips">'+Array.from({length:Math.min(30,it.max)},(_,i)=>btn('itemLevel',i===it.max-1?'Max · '+it.max:i+1,i+1,'btn '+(b.items[n]===i+1?'gold':''))).join('')+'</div>':'')+
  p.from(n).map(r=>recipeRow(r,true)).join('')+'<div class="actions">'+(b.items[n]<it.max?btn('pick',ic('plus')+'Level up',n,'btn primary'):'')+btn('remove','Remove from build',n)+'</div>');tmp={item:n}
 }
 function showSetup(){
- open('Run settings','<p>Mirror the settings on the stage selection screen. These switches only change the planner.</p><label class="field">Weapon limit<select id="slots">'+options([1,2,3,4,5,6].map(i=>[i,i]),b.slots)+'</select></label><div class="togglelist">'+keys(b.settings).map(n=>'<label><input type="checkbox" data-setting="'+n+'" '+(b.settings[n]?'checked':'')+'>'+esc(n)+'</label>').join('')+'</div>'+note('Use manual level-ups for planned builds. Switch off Endless for stage clears. Use Inverse only if the goal calls for it. Check Collection seals before starting.')+'<div class="actions">'+btn('saveSettings','Save settings','','btn primary')+'</div>')
+ openDialog('Run settings','<p>Mirror the settings on the stage selection screen. These switches only change the planner.</p><label class="field">Weapon limit<select id="slots">'+options([1,2,3,4,5,6].map(i=>[i,i]),b.slots)+'</select></label><div class="togglelist">'+keys(b.settings).map(n=>'<label><input type="checkbox" data-setting="'+n+'" '+(b.settings[n]?'checked':'')+'>'+esc(n)+'</label>').join('')+'</div>'+note('Use manual level-ups for planned builds. Switch off Endless for stage clears. Use Inverse only if the goal calls for it. Check Collection seals before starting.')+'<div class="actions">'+btn('saveSettings','Save settings','','btn primary')+'</div>')
 }
 function seals(){
  const a=p.advice(b,done),hold=uniq([...keys(b.items),...a.reserve,...a.live.map(r=>r.out),...a.picks.slice(0,3).map(x=>x.n),...a.goalsHere.flatMap(g=>g.targets)]);
  const suggest=keys(G).filter(n=>G[n].type==='weapon'&&G[n].base&&!G[n].special&&!G[n].evo&&!hold.includes(n)&&!b.seals.includes(n)&&!a.goalsHere.some(g=>g.roots.includes(n))).slice(0,10);
  const chip=n=>btn('toggleSeal',art(G[n])+esc(n)+(b.seals.includes(n)?ic('close',13):ic('ban',13)),n,'chip');
- open('Seal planner','<p>Set the same seals in <b>Collection</b> before you start. This list filters future recommendations. Keep the character’s starter, desired evolutions and required passives open.</p><h3>Keep available</h3><div class="chips">'+hold.filter(n=>G[n]).map(n=>b.seals.includes(n)?chip(n):'<span class="chip">'+art(G[n])+esc(n)+'</span>').join('')+'</div><h3>Optional seals for this build</h3><div class="chips">'+suggest.map(chip).join('')+'</div><h3>Recorded seals · '+b.seals.length+'</h3><div class="chips">'+b.seals.map(chip).join('')+'</div><div class="actions">'+btn('select','Edit all seals','seal','btn primary')+btn('clearSeals','Clear list')+'</div>',true)
+ openDialog('Seal planner','<p>Set the same seals in <b>Collection</b> before you start. This list filters future recommendations. Keep the character’s starter, desired evolutions and required passives open.</p><h3>Keep available</h3><div class="chips">'+hold.filter(n=>G[n]).map(n=>b.seals.includes(n)?chip(n):'<span class="chip">'+art(G[n])+esc(n)+'</span>').join('')+'</div><h3>Optional seals for this build</h3><div class="chips">'+suggest.map(chip).join('')+'</div><h3>Recorded seals · '+b.seals.length+'</h3><div class="chips">'+b.seals.map(chip).join('')+'</div><div class="actions">'+btn('select','Edit all seals','seal','btn primary')+btn('clearSeals','Clear list')+'</div>',true)
 }
-function help(){open('How Nightfall works','<p><b>Steam profile</b> · '+(localServer?'Enter your public profile ID or link to sync.':'Open your Steam achievements, save the page as HTML Only, then import it here.')+' Confirmed achievements are hidden by default. A checkmark tracks a goal locally until Steam confirms it. Use Achievements → Local checks to undo one.</p><p><b>Load a run</b> to set the character, its default starter, and a stage. The tracker cannot see your save, random choices, secret unlocks or purchases. Edit slots to match alternate skins, stage pickups or gifts. Level changes from picks are automatic. Undo reverses the last build edit.</p><p><b>Compare choices</b> ranks the items you enter. Daily challenges, special conditions, technique unlocks and chests must be verified in game. “Record” means you have actually seen the evolution.</p><p>Run bundles are suggestions for overlapping goals. Steam can confirm a goal only after a sync. Adventure steps are independent.</p><hr><p>Steam Community provides achievement names, icons and public progress. Reference data and artwork belong to their respective creators.</p><div class="sources">'+[
+function help(){openDialog('How Nightfall works','<p><b>Steam profile</b> · '+(localServer?'Enter your public profile ID or link to sync.':'Open your Steam achievements, save the page as HTML Only, then import it here.')+' Confirmed achievements are hidden by default. A checkmark tracks a goal locally until Steam confirms it. Use Achievements → Local checks to undo one.</p><p><b>Load a run</b> to set the character, its default starter, and a stage. The tracker cannot see your save, random choices, secret unlocks or purchases. Edit slots to match alternate skins, stage pickups or gifts. Level changes from picks are automatic. Undo reverses the last build edit.</p><p><b>Compare choices</b> ranks the items you enter. Daily challenges, special conditions, technique unlocks and chests must be verified in game. “Record” means you have actually seen the evolution.</p><p>Run bundles are suggestions for overlapping goals. Steam can confirm a goal only after a sync. Adventure steps are independent.</p><hr><p>Steam Community provides achievement names, icons and public progress. Reference data and artwork belong to their respective creators.</p><div class="sources">'+[
  ['Steam achievements','https://steamcommunity.com/stats/1794680/achievements/'],['Character index','https://justgameguides.com/game/vampire-survivors/characters'],['Evolution data','https://justgameguides.com/game/vampire-survivors/evolutions'],['Weapon sprites and mechanics','https://vampire.survivors.wiki/w/Weapons'],['Adventure checklist','https://justgameguides.com/game/vampire-survivors/adventures/ode-to-castlevania'],['Castlevania walkthrough','https://en.seinanities.com/2026/12/vampire-survivors-ode-to-castlevania-guide-part-1.html']].map(([k,v])=>'<a href="'+v+'" target="_blank" rel="noopener noreferrer">'+k+' ↗</a>').join('')+'</div>')}
 function restart(next){
  stash();next.seals=b.seals.slice();b=next;view='run';save();modal.close();render();window.scrollTo(0,0)
@@ -311,7 +311,7 @@ const actions={
  nav:n=>{view=n;modal.close();render();window.scrollTo(0,0)},
  close:()=>modal.close(),profile:profileDialog,help,clearData,confirmClear,refresh:()=>localServer&&profile?sync(profile.user):profileDialog(),sync:()=>sync($('#steamuser').value),
  manual:()=>{localStorage.setItem('nightfall.v1.mode','manual');err='';loadUser(null);modal.close();render()},
- reset:()=>open('New run','<p>Replace this build. Your achievement progress, pinned goals and seals stay saved. Undo restores your last build.</p><div class="actions">'+btn('fresh','Empty build','','btn primary')+btn('repeat','Same setup')+btn('plans','Suggested runs')+'</div>'),
+ reset:()=>openDialog('New run','<p>Replace this build. Your achievement progress, pinned goals and seals stay saved. Undo restores your last build.</p><div class="actions">'+btn('fresh','Empty build','','btn primary')+btn('repeat','Same setup')+btn('plans','Suggested runs')+'</div>'),
  fresh:()=>restart(p.fresh()),repeat:()=>{const r=p.fresh(b.char,b.stage,b.route);r.settings=b.settings;r.slots=b.slots;restart(r)},
  undo:()=>{if(undo.length){[b,state.lines]=JSON.parse(undo.pop());recorded()}},
  select:selectorDialog,compare:()=>selectorDialog('compare'),setup:showSetup,seals,
