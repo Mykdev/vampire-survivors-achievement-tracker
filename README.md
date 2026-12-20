@@ -41,7 +41,7 @@ Nightfall remembers your SteamID64, public display name, earned achievements, sy
 
 On GitHub Pages, the dashboard posts the requested public ID to the [Nightfall lookup service](https://nightfall-steam-lookup.willedsmile9.chatgpt.site/health). It fetches the public Steam Community achievement page for app 1794680 and returns only progress and profile metadata. Steam profiles are never written to the rate-limit database. Public results may be reused in memory or at the edge for up to 30 seconds. The service sends no Steam login cookies and uses no-store on responses to the browser. Hosting and Steam providers may process normal request metadata.
 
-The optional local version reads Steam Community through the local Python server. The interface uses locally drawn SVG symbols. It does not fetch game sprites or Steam artwork. Nightfall never writes to Steam or modifies your game.
+The optional local version reads Steam Community through the local Python server. The hosted site loads game sprites and stage images from the Vampire Survivors Wiki and achievement icons from Steam. These image providers receive the IP address and requested image path. Nightfall never writes to Steam or modifies your game.
 
 ## Lookup limits
 

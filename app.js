@@ -1,64 +1,17 @@
 'use strict';
 const $=s=>document.querySelector(s),main=$('#main'),modal=$('#dialog');
 const localServer=location.protocol==='http:'&&['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='17946';
+let sprites={};
 let db,p,G,C,S,view='run',profile=null,cache=JSON.parse(localStorage.getItem('nightfall.v1.profile')||'null'),state,b,loading=false,err='',undo=[],tmp={},filter={group:'all',show:'open',query:'',sort:'relevance'},recipeQ='',advQ='';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const keys=Object.keys,uniq=a=>[...new Set(a.filter(Boolean))],clamp=(x,l,u)=>Math.max(l,Math.min(u,Math.round(+x||l)));
 const icons={run:'M3 3l5 1 12 12-4 4L4 8z M13 19l6-6M18 18l4 4M9 15l-6 6m2-9 7 7M14 8l5-5 2 1-1 4-4 3',trophy:'M6 3h12v6a6 6 0 0 1-12 0V3M6 5H2v2q0 5 5 5M18 5h4v2q0 5-5 5M12 15v5m-5 1h10',book:'M3 4q5-2 9 1 4-3 9-1v16q-5-2-9 1-4-3-9-1zM12 5v16',castle:'M3 21V4h3v3h3V4h2v6h2V4h2v3h3V4h3v17H3zM10 21v-5q2-4 4 0v5',refresh:'M21 10A9 9 0 1 0 19 18M21 4v6h-6',down:'M6 9l6 6 6-6',next:'M5 12h14m-5-5 5 5-5 5',plus:'M12 5v14M5 12h14',minus:'M5 12h14',close:'M5 5l14 14M19 5 5 19',check:'m4 12 5 5 11-11',star:'M12 2 9 9 2 12l7 3 3 7 3-7 7-3-7-3Z',list:'M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12',search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6',settings:'M3 6h5m4 0h9M3 12h10m4 0h4M3 18h5m4 0h9M8 4v4m9 2v4m-9 2v4',ban:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M6 6l12 12',target:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',undo:'M9 5l-6 6 6 6M4 11h10q7 0 7 9',pin:'M9 3h10m-1 0v6l3 5H4l4-5 1-6M12 14v8',card:'M6 2h13v18H6zM3 6v16h12m-3-15-2 4 2 4 3-4Z',info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5',lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',chest:'M3 10v-2a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v12H3zM3 11h7m4 0h7M10 10h4v4h-4z',person:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2'};
 const ic=(id,size=17)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[id]+'"/></svg>';
 const btn=(ac,label,val='',cls='btn',tip='',more='')=>'<button type="button" class="'+cls+'" data-ac="'+ac+'" data-v="'+esc(val)+'" '+(tip?'title="'+esc(tip)+'" aria-label="'+esc(tip)+'"':'')+' '+more+'>'+label+'</button>';
-// Project-drawn symbols use only local SVG primitives. Game art and Steam
-// achievement images are never requested when displaying the catalogue.
-const sigils={
- blade:'M5 18 17 6l7-2-2 7L10 23z M9 19 21 7 M4 15l9 9 M4 24l4-4',
- bow:'M5 6c10-1 18 7 17 17L5 6z M4 24 23 5 M16 5h7v7',
- wand:'M4 24 16 12 M7 19l2 2 M19 3l2 4 4 2-4 2-2 5-2-5-5-2 5-2z M6 5v6 M3 8h6',
- axe:'M6 24 21 4 M14 6l9 7-3 7-5-4-1-5-5-1-4-5z',
- whip:'M4 24 11 17 M6 16l6 6 M9 19C1 7 19 1 23 7s-6 12-8 7 6-5 5 2q-1 5-2 8',
- fire:'M14 3c0 8-9 9-9 15a9 8 0 0 0 18-1c0-4-3-7-5-9l-1 5z M14 14c0 3-4 4-4 7a4 4 0 0 0 8 0z',
- ring:'M14 6a8 8 0 1 0 .01 16A8 8 0 1 0 14 6 M14 2v6m0 12v6M2 14h6m12 0h6 M14 11l3 3-3 3-3-3z',
- clover:'M14 11C6 1 1 14 11 14 1 20 14 24 14 17c6 9 13-3 3-3 10 0 5-13-3-3z M14 14q0 7-5 11',
- heart:'M14 24 5 14C-1 6 9 1 14 9 19 1 29 6 23 14z M8 14h4l2-4 2 7 2-3h3',
- shield:'M14 3 24 7v6q-1 8-10 12Q5 21 4 13V7z M14 7v13 M9 12h10',
- book:'M5 6 20 3q3 0 3 3v16L8 25q-3 0-3-3z M5 22q0-2 3-2l15-3M10 6v13 M16 8v6m-3-3h6',
- bottle:'M10 4h8 M11 4v6L5 19q-2 5 4 5h10q6 0 4-5l-6-9V4 M8 15q3-2 6 0t6 0 M11 19h1',
- crown:'M4 8l6 6 4-10 4 10 6-6-3 13H7z M7 24h14 M14 15v2',
- gem:'M4 11 9 5h10l5 6-10 13z M4 11h20 M14 24l-4-13 4-6 4 6z',
- bolt:'M15 3 5 16h8l-1 9 11-14h-9z',
- gun:'M4 10h20v6H12l-2 7H5l2-7H4z M17 10v6 M19 7h3 M12 16q0 5 4 3v-3',
- hammer:'M7 24 18 10 M15 4l9 8-3 4-10-9z M11 7 5 8l3-4h7',
- stage:'M4 24V8h3v4h3V5l4-3 4 3v7h3V8h3v16z M11 24v-5a3 3 0 0 1 6 0v5 M14 7v3',
- person:'M4 24q1-6 6-8L8 9l3-5h6l3 5-2 7q5 2 6 8 M8 9l6-2 6 2 M10 16l4 4 4-4 M11 12h1m4 0h1',
- medal:'M7 3h5l5 9M21 3h-5l-3 6 M6 3l5 10 M22 3l-5 10 M14 11a7 7 0 1 0 .01 14A7 7 0 1 0 14 11M14 15l3 3-3 3-3-3z',
- card:'M6 3h16v22H6z M14 7l5 7-5 7-5-7z M14 13v2 M9 6h1m8 16h1',
- clock:'M14 4a10 10 0 1 1-.01 20A10 10 0 1 1 14 4 M14 8v6l4 3 M11 2h6',
- cross:'M11 3h6v7h7v6h-7v9h-6v-9H4v-6h7z',
- wing:'M4 24Q4 7 24 4q-1 6-7 8h4q-2 5-8 6l3 1q-5 5-10 2 M5 22 16 11',
- fish:'M9 14q7-12 16 0-9 12-16 0L3 9v10z M19 13h1 M14 9l-2-4 7 4',
- moon:'M18 4A10 10 0 1 0 24 18Q9 22 18 4z M22 6v6m-3-3h6',
- star:'M14 3l3 8 8 3-8 3-3 8-3-8-8-3 8-3z'
-};
-const patterns=[
- [/whip|vento sacro|tip$|tear$/i,'whip'],[/axe|death spiral/i,'axe'],[/hammer|mart-hello|garneton/i,'hammer'],
- [/bow|arrow|bracer/i,'bow'],[/gun|pistol|missile|rifle|revolver|cannon|bullet/i,'gun'],
- [/fire|flame|hellfire|incinerat/i,'fire'],[/tome|book|bible|script|vespers/i,'book'],[/wand|spell|magic|rod/i,'wand'],
- [/blade|sword|dagger|knife|spear|javelin|katana/i,'blade'],[/clock|time|watch|hour/i,'clock'],
- [/fish|penshin|tunn|tonn|tuna/i,'fish'],[/clover|garlic|pummarola|spinach|laurel/i,'clover'],
- [/shield|aegis|armor|badge/i,'shield'],[/heart|blood|soul/i,'heart'],[/cross|rosary/i,'cross'],[/wing|peachone/i,'wing'],
- [/lightning|thunder|bolt|duplicator/i,'bolt'],[/ring|discus|orb|attractorb|bracelet/i,'ring'],
- [/crown|king|queen/i,'crown'],[/water|potion|wine|glass|elixir/i,'bottle'],[/moon|night/i,'moon']
-];
-function art(obj,cls=''){
- const name=obj?.name||obj?.match||'';
- const kind=obj?.start?'person':obj?.minutes!=null?'stage':obj?.type==='arcana'?'card':
-  patterns.find(([match])=>match.test(name))?.[1]||(obj?.type==='weapon'?'blade':obj?.type==='passive'?'gem':cls==='medal'?'medal':'star');
- let hash=0;
- for(const c of name)hash=(hash*31+c.charCodeAt(0))>>>0;
- const color=['#f0bb72','#e88ba3','#9accfb','#a1e1c0','#c8abff','#ecc588','#91d9de','#f9a880'][hash%8];
- return '<span class="pic sigil '+cls+'" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="'+color+'" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 1h14l6 6v14l-6 6H7l-6-6V7z" fill="'+color+'" fill-opacity=".09" stroke-opacity=".38"/><path transform="translate(2.8 2.8) scale(.8)" d="'+sigils[kind]+'"/></svg></span>'
-}
-const medal=g=>art(C[g.match]||G[g.match]||S[g.match]||G[g.targets[0]]||C[g.people[0]]||S[g.stage]||g,'medal');
-
+const image=(src,title,cls='')=>'<span class="pic '+cls+'" aria-hidden="true"><span>'+esc((title||'?').split(' ').map(x=>x[0]).join('').slice(0,2))+'</span>'+(src?'<img loading="lazy" alt="" src="'+esc(src)+'">':'')+'</span>';
+const art=(obj,cls='')=>image(obj?.art?(localServer?'./art/'+obj.art:sprites[obj.art]?'https://vampire.survivors.wiki'+sprites[obj.art]:''):'',obj?.name||obj?.match,cls);
+const medal=g=>{const m=C[g.match]||G[g.match]||S[g.match]||G[g.targets[0]]||C[g.people[0]]||S[g.stage];return m?.art?art(m,'medal'):image(/^[\da-f]+[.]jpg$/i.test(g.icon)?'https://shared.fastly.steamstatic.com/community_assets/images/apps/1794680/'+g.icon:'',g.match,'medal')};
+document.addEventListener('error',ev=>{if(ev.target.tagName==='IMG')ev.target.remove()},true);
 const options=(values,picked)=>values.map(([v,name])=>'<option value="'+esc(v)+'" '+(v==picked?'selected':'')+'>'+esc(name)+'</option>').join('');
 const note=text=>'<div class="note">'+ic('info',15)+'<span>'+text+'</span></div>';
 const empty=text=>'<div class="empty">'+text+'</div>';
@@ -560,8 +513,8 @@ function seals(){
  const chip=n=>btn('toggleSeal',art(G[n])+esc(n)+(b.seals.includes(n)?ic('close',13):ic('ban',13)),n,'chip');
  openDialog('Seal planner','<p>Set the same seals in <b>Collection</b> before you start. This list filters future recommendations. Keep the character’s starter, desired evolutions and required passives open.</p><h3>Keep available</h3><div class="chips">'+hold.filter(n=>G[n]).map(n=>b.seals.includes(n)?chip(n):'<span class="chip">'+art(G[n])+esc(n)+'</span>').join('')+'</div><h3>Optional seals for this build</h3><div class="chips">'+suggest.map(chip).join('')+'</div><h3>Recorded seals · '+b.seals.length+'</h3><div class="chips">'+b.seals.map(chip).join('')+'</div><div class="actions">'+btn('select','Edit all seals','seal','btn primary')+btn('clearSeals','Clear list')+'</div>',true)
 }
-function help(){openDialog('How Nightfall works','<p><b>Steam profile</b> · '+'Paste your public Steam profile URL and choose Look up achievements. Use the refresh button after a run.'+' Confirmed achievements are hidden by default. A checkmark tracks a goal locally until Steam confirms it. Use Achievements → Local checks to undo one.</p><p><b>Load a run</b> to set the character, its default starter, and a stage. The tracker cannot see your save, random choices, secret unlocks or purchases. Edit slots to match alternate skins, stage pickups or gifts. Still to pick lists missing items. Click a slot to edit its level. Undo reverses the last build edit.</p><p><b>Compare new items</b> ranks unequipped items you enter. Daily challenges, special conditions, technique unlocks and chests must be verified in game. “Record” means you have actually seen the evolution.</p><p>Suggested runs follow unlock dependencies and count compatible targets. Counters and partial checklists appear separately. Steam can confirm a goal only after a sync. Adventure steps are independent.</p><hr><p>Steam Community provides achievement names and public progress. Nightfall draws its own symbols locally. Reference data and artwork belong to their respective creators.</p><div class="sources">'+[
- ['Steam achievements','https://steamcommunity.com/stats/1794680/achievements/'],['Character index','https://justgameguides.com/game/vampire-survivors/characters'],['Evolution data','https://justgameguides.com/game/vampire-survivors/evolutions'],['Weapon mechanics','https://vampire.survivors.wiki/w/Weapons'],['Adventure checklist','https://justgameguides.com/game/vampire-survivors/adventures/ode-to-castlevania'],['Castlevania walkthrough','https://en.seinanities.com/2026/12/vampire-survivors-ode-to-castlevania-guide-part-1.html']].map(([k,v])=>'<a href="'+v+'" target="_blank" rel="noopener noreferrer">'+k+' ↗</a>').join('')+'</div>')}
+function help(){openDialog('How Nightfall works','<p><b>Steam profile</b> · '+'Paste your public Steam profile URL and choose Look up achievements. Use the refresh button after a run.'+' Confirmed achievements are hidden by default. A checkmark tracks a goal locally until Steam confirms it. Use Achievements → Local checks to undo one.</p><p><b>Load a run</b> to set the character, its default starter, and a stage. The tracker cannot see your save, random choices, secret unlocks or purchases. Edit slots to match alternate skins, stage pickups or gifts. Still to pick lists missing items. Click a slot to edit its level. Undo reverses the last build edit.</p><p><b>Compare new items</b> ranks unequipped items you enter. Daily challenges, special conditions, technique unlocks and chests must be verified in game. “Record” means you have actually seen the evolution.</p><p>Suggested runs follow unlock dependencies and count compatible targets. Counters and partial checklists appear separately. Steam can confirm a goal only after a sync. Adventure steps are independent.</p><hr><p>Steam Community provides achievement names, icons and public progress. Game sprites and stage images come from the Vampire Survivors Wiki. Reference data and artwork belong to their respective creators.</p><div class="sources">'+[
+ ['Steam achievements','https://steamcommunity.com/stats/1794680/achievements/'],['Character index','https://justgameguides.com/game/vampire-survivors/characters'],['Evolution data','https://justgameguides.com/game/vampire-survivors/evolutions'],['Weapon sprites and mechanics','https://vampire.survivors.wiki/w/Weapons'],['Adventure checklist','https://justgameguides.com/game/vampire-survivors/adventures/ode-to-castlevania'],['Castlevania walkthrough','https://en.seinanities.com/2026/12/vampire-survivors-ode-to-castlevania-guide-part-1.html']].map(([k,v])=>'<a href="'+v+'" target="_blank" rel="noopener noreferrer">'+k+' ↗</a>').join('')+'</div>')}
 function restart(next){
  stash();next.seals=b.seals.slice();b=next;view='run';save();modal.close();render();window.scrollTo(0,0)
 }
@@ -661,6 +614,7 @@ document.addEventListener('keydown',e=>{
 });
 async function init(){
  db=await (await fetch('./catalog.json')).json();p=makePlanner(db);G=db.gear;C=db.chars;S=db.stages;
+ if(!localServer)sprites=await fetch('./art.json').then(r=>r.json()).catch(()=>({}));
  const manual=localStorage.getItem('nightfall.v1.mode')==='manual';
  loadUser(manual?null:cache);
  render();
