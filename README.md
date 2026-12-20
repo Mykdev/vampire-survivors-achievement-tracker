@@ -4,15 +4,15 @@
 
 Plan a run around your remaining achievements. Nightfall includes 501 Steam goals, 227 characters, 162 evolution recipes and 81 Ode to Castlevania Adventure objectives. It starts with a blank manual checklist.
 
-## Use the website
+## Look up a Steam profile
 
-1. Open **Import Steam** and enter your Steam custom URL name, SteamID64 or profile link. A display name alone can match several people.
-2. Click **Open Steam achievements**. On your personal Vampire Survivors achievements page, press **Ctrl+S** or **⌘S** and choose **Webpage, HTML Only**. Keep the saved page private.
-3. Return to the planner and choose that HTML file. Nightfall reads the embedded progress locally. Completed achievements are hidden by default. Import a fresh file after a run to refresh progress.
+1. Choose **Connect Steam** and paste your Steam Community profile or achievements URL. A custom URL name or SteamID64 also works.
+2. Choose **Look up achievements**. Nightfall hides earned achievements and builds runs from the remaining goals.
+3. After playing, use the refresh button next to your profile. The dashboard also checks for updates on reload.
 
-The website works without a Steam account. Select **Continue manually** to track achievements yourself. If a browser removes embedded data from a saved page, try HTML Only in a desktop browser or use the local launcher.
+Your Steam profile and Game details must be public. No installation, HTML import, sign-in or API key is required. **Continue manually** keeps a separate checklist. If a sync fails, your previous progress and active run stay available.
 
-## Direct Steam sync
+## Optional local version
 
 Extract the ZIP and double-click **Start Nightfall.cmd** on Windows. On other platforms, run `python3 tracker.py` from the extracted folder. The launcher requires Python 3.10 or newer and uses only the standard library.
 
@@ -36,13 +36,15 @@ Suggestions depend on the bundled catalog and your entries. The tracker cannot s
 
 ## Privacy
 
-Nightfall starts without a Steam profile. It never asks for a password or API key. The website reads the selected HTML file as text and keeps only the profile ID, display name, achievement progress and import time. It does not upload the file. Browser storage also holds your pins, checklists and run. The hosted site and local launcher have separate storage. **Steam profile → Clear saved data** removes Nightfall data from the current site in this browser.
+Nightfall remembers your SteamID64, public display name, earned achievements, sync time, pins, checklists and run in browser storage. **Steam profile → Clear saved data** removes Nightfall data from that browser and origin.
 
-Opening a profile sends its ID to Steam. Local sync reads Steam Community through the loopback server. The app loads game icons from Steam and the Vampire Survivors Wiki, so those providers may receive normal image requests. The local launcher caches wiki icons in `.art`. Nightfall has no analytics and never writes to the game or your Steam account.
+On GitHub Pages, the dashboard posts the requested public ID to the [Nightfall lookup service](https://nightfall-steam-lookup.willedsmile9.chatgpt.site/health). It fetches the public Steam Community achievement page for app 1794680 and returns only progress and profile metadata. The service has no profile database, sends no Steam session cookies and marks its responses as non-cacheable. Hosting and Steam providers may process normal request metadata.
+
+The optional local version reads Steam Community through the local Python server. Game icons come from Steam and the Vampire Survivors Wiki. Nightfall never writes to Steam or modifies your game.
 
 ## Development
 
-Run `node test.cjs` with Node 18 or newer. To preview the static build, run `python -m http.server 8080 --bind 127.0.0.1` in a clean checkout and open [the preview](http://127.0.0.1:8080/). GitHub Pages can serve the repository root directly from the main branch.
+Run `node test.cjs` and `node lookup/test.mjs` with Node 18 or newer. The deployed lookup runs separately from static GitHub Pages. Its Worker source is in `lookup/worker.mjs`. The test uses simulated Steam responses and requires no account. To preview the static build, run `python -m http.server 8080 --bind 127.0.0.1` in a clean checkout and open [the preview](http://127.0.0.1:8080/). GitHub Pages can serve the repository root directly from the main branch.
 
 ## References
 

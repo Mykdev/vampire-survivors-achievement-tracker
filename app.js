@@ -46,23 +46,23 @@ function loadUser(data){
  undo=[];save()
 }
 function profileDialog(){
- const stamp=profile?new Date(profile.at*1000).toLocaleString():'';
- const input='<label class="field">Steam custom ID, SteamID64 or profile link<input type="text" id="steamuser" autocomplete="off" maxlength="260" placeholder="steamcommunity.com/id/…" value="'+esc(profile?.user||'')+'"></label>';
- const actions=localServer?
-  '<p>Use the ID after /id/ in your Steam URL. Game details must be public for direct sync.</p><div class="line">'+btn('sync',ic('refresh')+(loading?'Syncing…':'Sync achievements'),'','btn primary')+'</div>':
-  '<div class="line">'+btn('sync','Open Steam achievements ↗','','btn')+'</div>'+
-  '<div class="importSteps">On Steam, press <b>Ctrl+S</b> (Mac ⌘S) and choose <b>Webpage, HTML Only</b>. Return here and select that file. If you already saved a page, skip the ID.</div>'+
-  '<label class="field">Import saved achievements<input id="steamfile" type="file" accept=".html,.htm,text/html"></label>'+
-  '<p>The file is read in this browser and never uploaded. Import a fresh copy after a run. For direct sync, use the <a href="https://github.com/Mykdev/vampire-survivors-achievement-tracker#direct-steam-sync" target="_blank" rel="noopener noreferrer">local launcher</a>.</p>';
- openDialog('Steam profile','<form id="connect">'+input+actions+'<div id="error" role="alert">'+esc(err)+'</div></form>'+
- (profile?'<hr><strong>'+esc(profile.name)+'</strong><p>'+keys(profile.done).length+' earned on Steam · '+(localServer?'Synced ':'Imported ')+esc(stamp)+'</p><a target="_blank" rel="noopener noreferrer" href="'+esc(SteamImport.pageUrl(profile.sid))+'">View on Steam ↗</a>':'')+
- '<hr><div class="line">'+btn('manual',profile?'Switch to manual':'Continue manually','','btn')+
- btn('clearData','Clear saved data','','textbtn')+'</div><p>Progress and profiles are saved in this browser. Nightfall never changes your game or Steam account.</p>')
+ const last=profile?new Date(profile.at*1000).toLocaleString():'';
+ const intro=profile?'<div class="syncSummary"><strong>'+esc(profile.name)+'</strong><p>'+keys(profile.done).length+' earned on Steam · '+esc(last)+'</p></div>':'';
+ const label=profile?'Sync achievements':'Look up achievements';
+ openDialog('Connect Steam',intro+
+ '<form id="connect"><label class="field">Steam profile URL or SteamID64<input type="text" id="steamuser" spellcheck="false" autocomplete="off" inputmode="url" maxlength="400" placeholder="https://steamcommunity.com/id/…" value="'+esc(profile?.user?SteamImport.pageUrl(profile.sid).split('/achievements/')[0]:'')+'"></label>'+
+ '<p>Paste your public Steam link or the custom name after /id/. Your profile and Game details must be public.</p>'+
+ '<div class="line">'+btn('sync',ic('refresh')+(loading?'Reading Steam…':label),'','btn primary',label,loading?'disabled':'')+'</div><div id="error" role="alert">'+esc(err)+'</div></form>'+
+ '<p>'+(localServer?'This local copy reads Steam Community directly.':'Nightfall’s online lookup sends the public ID to Steam and returns your Vampire Survivors progress.')+' No password or API key is needed. Progress is saved in this browser.</p>'+
+ '<hr><div class="line">'+btn('manual',profile?'Switch to manual':'Continue manually','','btn')+btn('clearData','Clear saved data','','textbtn')+'</div>');
+ if(!loading){$('#steamuser').focus();$('#steamuser').select()}
 }
+
 function clearData(){
  openDialog('Clear saved data?', '<p>Remove every Nightfall profile, run and checklist saved in this browser for this site? This cannot be undone. Steam achievements stay intact.</p><div class="actions">'+btn('profile','Cancel')+btn('confirmClear','Clear Nightfall data','','btn primary')+'</div>')
 }
 function confirmClear(){
+ cancelLookup();
  for(const key of Object.keys(localStorage))if(key.startsWith('nightfall.v1.'))localStorage.removeItem(key);
  location.reload()
 }
@@ -70,44 +70,56 @@ function applyProfile(data,quiet=false){
  const isSame=profile?.sid===data.sid,delta=keys(data.done).filter(i=>!got(i)).length;
  const snapshot={done:data.done,name:data.name,sid:data.sid,at:data.at,user:data.sid};
  localStorage.setItem('nightfall.v1.profile',JSON.stringify(snapshot));localStorage.setItem('nightfall.v1.mode','steam');
- if(isSame){profile=snapshot;state.ticks=state.ticks.filter(i=>!got(i));refreshPlan();save()}else loadUser(snapshot);
- if($('#connect'))modal.close();
+ if(isSame){profile=snapshot;state.ticks=state.ticks.filter(i=>!got(i));refreshPlan(delta>0);save()}else loadUser(snapshot);
+ if(!quiet&&$('#connect')){modal.close();if(location.hash==='#connect')history.replaceState(null,'',location.pathname+location.search)}
  if(!quiet||isSame&&delta)notify(isSame?delta+' new unlocks · '+keys(data.done).length+' on Steam':data.name+' · '+keys(data.done).length+' earned on Steam');
 }
 function profileError(e){
  err=e.name==='TimeoutError'?'Steam timed out. Try again in a moment.':e.message;
  if($('#error'))$('#error').textContent=err;else notify(err)
 }
-async function importFile(input){
- const file=input.files[0];if(!file||loading)return;
- try{
-  if(file.size>12*1024*1024)throw Error('Choose a Steam HTML page smaller than 12 MB.');
-  err='';loading=true;
-  const data=SteamImport.readPage(await file.text(),db.goals);
-  applyProfile(data)
- }catch(e){profileError(e)}
- finally{loading=false;input.value='';render()}
+let pendingLookup=null;
+function cancelLookup(){
+ pendingLookup?.abort();pendingLookup=null;loading=false
 }
 async function sync(user,quiet=false){
  if(loading)return;
  let id;
  try{id=SteamImport.profileId(user)}catch(e){profileError(e);return}
- if(!localServer){
-  err='';if($('#error'))$('#error').textContent='';
-  window.open(SteamImport.pageUrl(id),'_blank','noopener,noreferrer');
-  return
- }
- loading=true;err='';header();const sub=$('#connect [data-ac=sync]');if(sub){sub.textContent='Syncing…';sub.disabled=true}
+ const control=new AbortController();
+ pendingLookup=control;
+ const timer=setTimeout(()=>control.abort(),24000);
+ loading=true;err='';header();
+ const sub=$('#connect [data-ac=sync]'),input=$('#steamuser');
+ if($('#error'))$('#error').textContent='';
+ if(sub){sub.textContent='Reading Steam…';sub.disabled=true}
+ if(input)input.disabled=true;
  try{
-  const res=await fetch('./api/profile?user='+encodeURIComponent(id),{signal:AbortSignal.timeout(22000)});
-  const data=await res.json();if(!res.ok)throw Error(data.error||'Steam returned no profile.');
+  const data=await SteamImport.lookup(id,db.goals,localServer,control.signal);
+  if(pendingLookup!==control)return;
+  if(profile?.sid===data.sid&&keys(profile.done).some(i=>!data.done[i])){
+   throw Error('Steam returned fewer unlocks than your previous sync. Your saved progress is unchanged. Try again shortly.');
+  }
   applyProfile(data,quiet)
- }catch(e){profileError(e)}
- finally{loading=false;if(sub){sub.disabled=false;sub.innerHTML=ic('refresh')+'Sync achievements'}render()}
+ }catch(e){
+  if(pendingLookup!==control)return;
+  const message=control.signal.aborted?'Steam timed out. Please retry.':e instanceof TypeError?'Cannot reach Steam lookup. Check your connection and retry.':e.message;
+  profileError(Error(message))
+ }finally{
+  clearTimeout(timer);
+  if(pendingLookup===control){
+   pendingLookup=null;loading=false;
+   const button=$('#connect [data-ac=sync]');
+   if(button){button.disabled=false;button.innerHTML=ic('refresh')+(err?'Try again':'Sync achievements')}
+   if($('#steamuser'))$('#steamuser').disabled=false;
+   render()
+  }
+ }
 }
+
 const tabs=[['run','run','Run planner'],['goals','trophy','Achievements'],['recipes','book','Evolutions'],['adventure','castle','Adventure']];
 function header(){
- $('#header').innerHTML='<div class="wrap head">'+btn('nav','<img src="./mark.svg" alt=""><span>Nightfall<small>Vampire Survivors</small></span>','run','brand')+'<nav>'+tabs.map(([k,i,t])=>btn('nav',ic(i)+t,k,view===k?'tab active':'tab')).join('')+'</nav><div class="account">'+btn('profile','<span class="steam">'+ic('person',18)+'</span><span class="acct"><strong>'+esc(profile?.name||(localServer?'Connect Steam':'Import Steam'))+'</strong><small><i class="dot '+(err||!profile?'offline':'')+'"></i>'+(loading?'Syncing Steam':err?'Sync failed':profile?(localServer?'Steam synced':'Imported'):'Manual mode')+'</small></span>'+ic('down',14),'','user','Steam profile')+btn('refresh',ic('refresh',16),'','mini '+(loading?'spin':''),localServer?'Sync Steam now':'Import Steam progress')+'</div></div>'
+ $('#header').innerHTML='<div class="wrap head">'+btn('nav','<img src="./mark.svg" alt=""><span>Nightfall<small>Vampire Survivors</small></span>','run','brand')+'<nav>'+tabs.map(([k,i,t])=>btn('nav',ic(i)+t,k,view===k?'tab active':'tab')).join('')+'</nav><div class="account">'+btn('profile','<span class="steam">'+ic('person',18)+'</span><span class="acct"><strong>'+esc(profile?.name||'Connect Steam')+'</strong><small><i class="dot '+(err||!profile?'offline':'')+'"></i>'+(loading?'Syncing Steam':err?'Sync failed':profile?'Steam synced':'Manual mode')+'</small></span>'+ic('down',14),'','user','Steam profile')+btn('refresh',ic('refresh',16),'','mini '+(loading?'spin':''),'Sync Steam now')+'</div></div>'
 }
 function hero(){
  let n=count(),all=db.goals.length,per=(n/all*100).toFixed(1);
@@ -363,7 +375,7 @@ function seals(){
  const chip=n=>btn('toggleSeal',art(G[n])+esc(n)+(b.seals.includes(n)?ic('close',13):ic('ban',13)),n,'chip');
  openDialog('Seal planner','<p>Set the same seals in <b>Collection</b> before you start. This list filters future recommendations. Keep the character’s starter, desired evolutions and required passives open.</p><h3>Keep available</h3><div class="chips">'+hold.filter(n=>G[n]).map(n=>b.seals.includes(n)?chip(n):'<span class="chip">'+art(G[n])+esc(n)+'</span>').join('')+'</div><h3>Optional seals for this build</h3><div class="chips">'+suggest.map(chip).join('')+'</div><h3>Recorded seals · '+b.seals.length+'</h3><div class="chips">'+b.seals.map(chip).join('')+'</div><div class="actions">'+btn('select','Edit all seals','seal','btn primary')+btn('clearSeals','Clear list')+'</div>',true)
 }
-function help(){openDialog('How Nightfall works','<p><b>Steam profile</b> · '+(localServer?'Enter your public profile ID or link to sync.':'Open your Steam achievements, save the page as HTML Only, then import it here.')+' Confirmed achievements are hidden by default. A checkmark tracks a goal locally until Steam confirms it. Use Achievements → Local checks to undo one.</p><p><b>Load a run</b> to set the character, its default starter, and a stage. The tracker cannot see your save, random choices, secret unlocks or purchases. Edit slots to match alternate skins, stage pickups or gifts. Level changes from picks are automatic. Undo reverses the last build edit.</p><p><b>Compare choices</b> ranks the items you enter. Daily challenges, special conditions, technique unlocks and chests must be verified in game. “Record” means you have actually seen the evolution.</p><p>Suggested runs follow unlock dependencies and count compatible targets. Counters and partial checklists appear separately. Steam can confirm a goal only after a sync. Adventure steps are independent.</p><hr><p>Steam Community provides achievement names, icons and public progress. Reference data and artwork belong to their respective creators.</p><div class="sources">'+[
+function help(){openDialog('How Nightfall works','<p><b>Steam profile</b> · '+'Paste your public Steam profile URL and choose Look up achievements. Use the refresh button after a run.'+' Confirmed achievements are hidden by default. A checkmark tracks a goal locally until Steam confirms it. Use Achievements → Local checks to undo one.</p><p><b>Load a run</b> to set the character, its default starter, and a stage. The tracker cannot see your save, random choices, secret unlocks or purchases. Edit slots to match alternate skins, stage pickups or gifts. Level changes from picks are automatic. Undo reverses the last build edit.</p><p><b>Compare choices</b> ranks the items you enter. Daily challenges, special conditions, technique unlocks and chests must be verified in game. “Record” means you have actually seen the evolution.</p><p>Suggested runs follow unlock dependencies and count compatible targets. Counters and partial checklists appear separately. Steam can confirm a goal only after a sync. Adventure steps are independent.</p><hr><p>Steam Community provides achievement names, icons and public progress. Reference data and artwork belong to their respective creators.</p><div class="sources">'+[
  ['Steam achievements','https://steamcommunity.com/stats/1794680/achievements/'],['Character index','https://justgameguides.com/game/vampire-survivors/characters'],['Evolution data','https://justgameguides.com/game/vampire-survivors/evolutions'],['Weapon sprites and mechanics','https://vampire.survivors.wiki/w/Weapons'],['Adventure checklist','https://justgameguides.com/game/vampire-survivors/adventures/ode-to-castlevania'],['Castlevania walkthrough','https://en.seinanities.com/2026/12/vampire-survivors-ode-to-castlevania-guide-part-1.html']].map(([k,v])=>'<a href="'+v+'" target="_blank" rel="noopener noreferrer">'+k+' ↗</a>').join('')+'</div>')}
 function restart(next){
  stash();next.seals=b.seals.slice();b=next;view='run';save();modal.close();render();window.scrollTo(0,0)
@@ -385,8 +397,8 @@ function addItem(n,advance=false){
 }
 const actions={
  nav:n=>{view=n;modal.close();render();window.scrollTo(0,0)},
- close:()=>modal.close(),profile:profileDialog,help,clearData,confirmClear,refresh:()=>localServer&&profile?sync(profile.user):profileDialog(),sync:()=>sync($('#steamuser').value),
- manual:()=>{localStorage.setItem('nightfall.v1.mode','manual');err='';loadUser(null);modal.close();render()},
+ close:()=>modal.close(),profile:profileDialog,help,clearData,confirmClear,refresh:()=>profile?sync(profile.sid):profileDialog(),sync:()=>sync($('#steamuser').value),
+ manual:()=>{cancelLookup();localStorage.setItem('nightfall.v1.mode','manual');err='';loadUser(null);modal.close();render()},
  reset:()=>openDialog('New run','<p>Replace this build. Your achievement progress, pinned goals and seals stay saved. Undo restores your last build.</p><div class="actions">'+btn('fresh','Empty build','','btn primary')+btn('repeat','Same setup')+btn('plans','Suggested runs')+'</div>'),
  fresh:()=>restart(p.fresh()),repeat:()=>{const r=p.fresh(b.char,b.stage,b.start);r.settings=b.settings;r.slots=b.slots;restart(r)},
  undo:()=>{if(undo.length){[b,state.lines]=JSON.parse(undo.pop());recorded()}},
@@ -435,7 +447,6 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const {id,value:v}=e.target;
- if(id==='steamfile')importFile(e.target);
  if(id==='axis'){filter.axis=v;$('#goalitems').innerHTML=goalList()}
  if(id==='show'||id==='order'){filter[id==='order'?'sort':'show']=v;$('#goalitems').innerHTML=goalList()}
  if(id==='pickfilter'){tmp.filter=v;pickerList()}
@@ -452,7 +463,6 @@ async function init(){
  const manual=localStorage.getItem('nightfall.v1.mode')==='manual';
  loadUser(manual?null:cache);
  render();
- if(profile&&localServer)sync(profile.user,true)
+ if(location.hash==='#connect')profileDialog();else if(profile)sync(profile.sid,true)
 }
 init().catch(e=>{main.innerHTML=empty('Unable to load the planner. Reload the app. '+esc(e.message));console.error(e)})
-

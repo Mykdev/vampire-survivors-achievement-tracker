@@ -1,50 +1,46 @@
 'use strict';
-
-// Treat saved pages as untrusted text. Do not parse a live document or run scripts.
+// The online service accepts a single public ID. Steam credentials never enter this page.
 const SteamImport = (() => {
+  const endpoint = 'https://nightfall-steam-lookup.willedsmile9.chatgpt.site/api/profile';
   const numeric = /^\d{17}$/;
   function profileId(value) {
-    const input = value.trim().replace(/\/+$/, '');
+    const input = String(value??'').trim().replace(/\/+$/, '');
     const link = input.match(/^(?:https?:\/\/)?(?:www\.)?steamcommunity\.com\/(id|profiles)\/([a-z0-9_-]{1,64})(?:[/?#].*)?$/i);
     if (link && (link[1].toLowerCase() !== 'profiles' || numeric.test(link[2]))) return link[2];
     if (/^[a-z0-9_-]{1,64}$/i.test(input)) return input;
-    throw Error('Enter the custom ID from your Steam URL, a SteamID64 or a Steam Community profile link.');
+    throw Error('Paste your steamcommunity.com profile link, custom URL name or SteamID64.');
   }
-
   function pageUrl(value) {
     const id = profileId(value);
     return 'https://steamcommunity.com/' + (numeric.test(id) ? 'profiles/' : 'id/') +
       id + '/achievements/1794680?l=english';
   }
-
-  function readPage(html, goals) {
-    for (const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
-      if (!match[1].includes('queryData')) continue;
-      let queries;
-      try {
-        const raw = JSON.parse(match[1])?.renderContext?.queryData;
-        queries = (typeof raw === 'string' ? JSON.parse(raw) : raw)?.queries;
-      } catch { continue; }
-      if (!Array.isArray(queries)) continue;
-      const records = queries.map(q => q?.state?.data).filter(Boolean);
-      const progress = records.find(r => r.appid === 1794680 && typeof r.steamid === 'string' &&
-        numeric.test(r.steamid) && r.achievements && typeof r.achievements === 'object' && !Array.isArray(r.achievements));
-      if (!progress) continue;
-      const sid = progress.steamid;
-      const name = records.find(r => r.public_data?.steamid === sid)?.public_data?.persona_name;
-      const done = {};
-      for (const goal of goals) {
-        const item = progress.achievements[goal.id];
-        if (item?.unlocked === true || item?.unlocked === 1) {
-          done[goal.id] = Number.isSafeInteger(item.unlock_time) && item.unlock_time > 0 ? item.unlock_time : 1;
-        }
-      }
-      return {sid, name: typeof name === 'string' && name ? name.slice(0, 80) : sid,
-              done, at: Math.floor(Date.now()/1000), user: sid};
+  function validate(data, id, goals) {
+    if (typeof data?.sid!=='string'||!numeric.test(data.sid)||(numeric.test(id)&&id!==data.sid)||
+        !data.done||typeof data.done!=='object'||Array.isArray(data.done)) {
+      throw Error('Steam did not return a matching public profile. Your saved progress is unchanged.');
     }
-    throw Error('No Vampire Survivors progress found. Open your Steam achievements, save as Webpage, HTML Only and try again. The global stats page has no profile data.');
+    const done={};
+    for(const goal of goals){
+      const when=data.done[goal.id];
+      if(Number.isSafeInteger(when)&&when>0)done[goal.id]=when;
+    }
+    if(Object.keys(data.done).length&&!Object.keys(done).length)
+      throw Error('The returned achievements do not match this catalog. Refresh the dashboard and retry.');
+    const name=typeof data.name==='string'&&data.name.trim()?data.name.slice(0,80):data.sid;
+    return {sid:data.sid,name,done,at:Math.floor(Date.now()/1000)};
   }
-
-  return {profileId, pageUrl, readPage};
+  async function lookup(user, goals, local=false, signal) {
+    const id=profileId(user);
+    const options={signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'};
+    if(!local)Object.assign(options,{method:'POST',headers:{'Content-Type':'text/plain'},body:id});
+    const response=await fetch(local?'./api/profile?user='+encodeURIComponent(id):endpoint,options);
+    if(!response.headers.get('Content-Type')?.includes('application/json'))
+      throw Error('The lookup service is unavailable. Try again in a moment.');
+    const result=await response.json();
+    if(!response.ok)throw Error(result?.error||'Steam lookup failed. Please try again.');
+    return validate(result,id,goals);
+  }
+  return {profileId, pageUrl, lookup, validate};
 })();
-if (typeof module !== 'undefined') module.exports = SteamImport;
+if(typeof module!=='undefined')module.exports=SteamImport;

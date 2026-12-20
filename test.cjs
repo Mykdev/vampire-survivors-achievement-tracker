@@ -4,15 +4,17 @@ const steam=require('./steam.js');
 assert.equal(steam.profileId('https://steamcommunity.com/id/sample_name/'), 'sample_name');
 assert.throws(()=>steam.profileId('https://example.org/id/sample_name/'));
 assert.throws(()=>steam.profileId('javascript:alert(1)'));
-assert.throws(()=>steam.readPage('<script>throw Error()</script>',db.goals));
 const sid='1'.repeat(17),id=db.goals[0].id;
 assert.equal(steam.pageUrl(sid),'https://steamcommunity.com/profiles/'+sid+'/achievements/1794680?l=english');
-const fixture=appid=>'<script type="application/json">'+JSON.stringify({renderContext:{
- queryData:JSON.stringify({queries:[{state:{data:{appid,steamid:sid,
-  achievements:{[id]:{unlocked:true,unlock_time:42},unknown:{unlocked:true}}}}}]})
-}})+'</script>';
-assert.throws(()=>steam.readPage(fixture(1),db.goals));
-assert.deepEqual(steam.readPage(fixture(1794680),db.goals).done,{[id]:42});
+assert.equal(steam.profileId('https://steamcommunity.com/id/test_name/achievements/1794680?l=english'),'test_name');
+assert.equal(steam.profileId(steam.pageUrl(sid)),sid);
+assert.throws(()=>steam.profileId('https://steamcommunity.com.example.com/id/test'));
+assert.throws(()=>steam.profileId('https://steamcommunity.com/profiles/invalid'));
+assert.throws(()=>steam.validate({sid,done:{}},'2'.repeat(17),db.goals));
+assert.throws(()=>steam.validate({sid,done:{unknown:123}},sid,db.goals));
+assert.throws(()=>steam.validate({sid,done:[]},sid,db.goals));
+assert.deepEqual(steam.validate({sid,done:{[id]:42,unknown:55}},sid,db.goals).done,{[id]:42});
+assert.deepEqual(steam.validate({sid,done:{}},'test',db.goals).done,{});
 // No route records or player data are needed to construct a dependency graph.
 delete db.routes;
 const p=require('./logic.js')(db);

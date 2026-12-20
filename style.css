@@ -33,9 +33,10 @@ footer{justify-content:space-between;color:#858ca6;padding:27px 3px;font-size:12
 #connect .line{display:flex;flex-wrap:wrap;gap:10px}
 #connect .field{margin-bottom:12px}
 #connect #error:not(:empty){margin:12px 0;color:#ffaca3}
-#connect .importSteps{margin:12px 0 16px;line-height:1.55;color:var(--muted)}
-#connect input[type="file"]{width:100%;max-width:100%;font-size:14px;color:inherit}
-#connect input::file-selector-button{padding:9px 12px;margin-right:12px;border-radius:6px;border:1px solid #9b773b;background:#f4cc80;color:#201a13;font-weight:650;cursor:pointer}
+#connect p{margin:10px 0 16px;line-height:1.55;color:var(--muted)}
+#connect input{width:100%;min-width:0;font-size:16px}
+#connect .primary{justify-content:center;width:100%}
+.syncSummary{overflow-wrap:anywhere;border-bottom:1px solid #473b48;margin-bottom:16px}
 .axis{font-size:13px;line-height:1.5;margin:8px 0;overflow-wrap:anywhere}
 .axis>span,.clause small{color:#dabc7e;font-weight:700;margin-right:8px}
 .here .axis>span{display:block;text-transform:uppercase;letter-spacing:.1em;font-size:11px;margin:17px 0 4px}
