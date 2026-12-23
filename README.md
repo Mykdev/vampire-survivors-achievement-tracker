@@ -26,7 +26,9 @@ Open [Nightfall locally](http://127.0.0.1:17946/) and choose **Connect Steam**. 
 - **Still to pick** shows all missing weapons, passives and cards. Map items, boss drops, gifts and items that need another weapon are labeled separately. Select an item to add it. Click an equipped slot to edit its level.
 - **Compare new items** ranks unequipped choices. Undo reverses the latest build change.
 - **Achievements** filters by character, weapon, map or special conditions. Select a goal to see a path through its prerequisites and the other goals it helps unlock. **Load prerequisite run** takes you to a playable step. Choose **Local checks** to revisit a check.
-- **Evolutions** lists ingredients and level requirements. Record an evolution when you actually receive it.
+- **[Evolutions](https://mykdev.github.io/vampire-survivors-achievement-tracker/#evolutions)** lets you combine a passive, a collection set, a game or DLC, and a recipe type. Sort by passive for a clickable icon index. Both ingredients of a two-passive recipe are searchable. The unfiltered list groups it once under its first passive.
+- **In build** shows recipes that use an item you hold. **1 missing** counts distinct new pickups across all steps and skips sealed paths. Expand the result for unlocks, starter characters and required levels. **Items ready** still requires any listed tech and the appropriate chest. Track a recipe to pin it to the planner. Record it when you actually get the result.
+- **Checked** combines direct achievement evidence, completed sets and your own per-profile checks. Local checks update the collection and set progress only in this browser. They never edit Steam or your game save. Your preferred sort is remembered for each profile.
 - **Adventure** tracks the 81 separate Ode to Castlevania objectives. Steam only reports the final achievement.
 
 ### How the planner works
@@ -57,7 +59,7 @@ A shared D1 database stores a counter, the minute and a keyed client identifier 
 
 ## Development
 
-Run `node test.cjs`, `node optimizer.test.cjs` and `node lookup/test.mjs` with Node 20+ and Python 3 with SQLite 3.35+ for the in-memory database tests. The deployed lookup runs separately from static GitHub Pages. Its Worker source is in `lookup/worker.mjs`. Apply the migration in `lookup/drizzle/` to the Worker’s D1 binding `DB` and set a private random Worker secret named `NIGHTFALL_RATE_KEY`. Keep it out of source control. The tests use synthetic IPs and simulated Steam responses. To preview the static build, run `python -m http.server 8080 --bind 127.0.0.1` in a clean checkout and open [the preview](http://127.0.0.1:8080/). GitHub Pages can serve the repository root directly from the main branch.
+Run `node test.cjs`, `node optimizer.test.cjs`, `node evolutions.test.cjs` and `node lookup/test.mjs` with Node 20+ and Python 3 with SQLite 3.35+ for the in-memory database tests. The deployed lookup runs separately from static GitHub Pages. Its Worker source is in `lookup/worker.mjs`. Apply the migration in `lookup/drizzle/` to the Worker’s D1 binding `DB` and set a private random Worker secret named `NIGHTFALL_RATE_KEY`. Keep it out of source control. The tests use synthetic IPs and simulated Steam responses. To preview the static build, run `python -m http.server 8080 --bind 127.0.0.1` in a clean checkout and open [the preview](http://127.0.0.1:8080/). GitHub Pages can serve the repository root directly from the main branch.
 
 ## Project notice
 

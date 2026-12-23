@@ -220,7 +220,7 @@ function check(b,r){
 }
 function evolve(b,r){
  if(!check(b,r).ready)return false;
- for(const n of r.w){if(r.out!=='Sole Solution')delete b.items[n];if(!b.history.includes(n))b.history.push(n)}
+ for(const n of r.w){if(!r.gift)delete b.items[n];if(!b.history.includes(n))b.history.push(n)}
  for(const n of keys(r.p))if(n==='Weapon Power-Up'||n.startsWith('Mini '))delete b.items[n];
  b.items[r.out]=1;return true
 }
@@ -308,7 +308,8 @@ const partKey=c=>'Clear · '+c;
 // Only a confirmed evolution proves a line. Starting with its base or
 // unlocking the owner is not evidence that the evolution was collected.
 const evidence=new Map();
-for(const g of goals)if(/^(?:Fully )?evolve |^unite /i.test(g.desc)){
+for(const g of goals)if(/^(?:Fully )?evolve |^unite /i.test(g.desc)||
+ (g.targets.length===1&&g.desc==="Obtain the "+g.targets[0]+".")){
  for(const n of g.targets)if(byResult[n]){
   if(!evidence.has(n))evidence.set(n,[]);
   evidence.get(n).push(g.id);
@@ -535,7 +536,7 @@ function solve(options,b,done,focus,prefer,live=false){
  const jobs=pool.map(t=>{
   const consumes=t.spec.outputs.flatMap(out=>{
    const r=byResult[out];
-   return [...r.w,...keys(r.p).filter(conditional)].map(n=>[n,out]);
+   return [...(r.gift?[]:r.w),...keys(r.p).filter(conditional)].map(n=>[n,out]);
   });
   const value=(focus.has(t.g.id)?1e7:0)+(prefer.has(t.g.id)?1e5:0)+
    (t.score?10000:weaponCounter(t.g.id)?8200:80)+Math.min(50,t.weight*4);
@@ -587,7 +588,7 @@ function audit(r,done,lines=[]){
   if(!rec||b.seals.includes(out)){errors.push('recipe '+out);continue}
   for(const n of [...rec.w,...keys(rec.p)]){
    if(!known.has(n)&&!r.outputs.includes(n))errors.push('missing '+n);
-   if(!rec.w.includes(n)&&!conditional(n))continue;
+   if((rec.gift||!rec.w.includes(n))&&!conditional(n))continue;
    if(spent.has(n)&&spent.get(n)!==out)errors.push('reuse '+n);
    spent.set(n,out);
   }

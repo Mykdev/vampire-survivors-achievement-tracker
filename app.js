@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s),main=$('#main'),modal=$('#dialog');
 const localServer=location.protocol==='http:'&&['localhost','127.0.0.1'].includes(location.hostname)&&location.port==='17946';
 let sprites={};
-let db,p,G,C,S,view='run',profile=null,cache=JSON.parse(localStorage.getItem('nightfall.v1.profile')||'null'),state,b,loading=false,err='',undo=[],tmp={},filter={group:'all',show:'open',query:'',sort:'relevance'},recipeQ='',advQ='';
+let db,p,G,C,S,view='run',profile=null,cache=JSON.parse(localStorage.getItem('nightfall.v1.profile')||'null'),state,b,loading=false,err='',undo=[],tmp={},filter={group:'all',show:'open',query:'',sort:'relevance'},advQ='';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const keys=Object.keys,uniq=a=>[...new Set(a.filter(Boolean))],clamp=(x,l,u)=>Math.max(l,Math.min(u,Math.round(+x||l)));
 const icons={run:'M3 3l5 1 12 12-4 4L4 8z M13 19l6-6M18 18l4 4M9 15l-6 6m2-9 7 7M14 8l5-5 2 1-1 4-4 3',trophy:'M6 3h12v6a6 6 0 0 1-12 0V3M6 5H2v2q0 5 5 5M18 5h4v2q0 5-5 5M12 15v5m-5 1h10',book:'M3 4q5-2 9 1 4-3 9-1v16q-5-2-9 1-4-3-9-1zM12 5v16',castle:'M3 21V4h3v3h3V4h2v6h2V4h2v3h3V4h3v17H3zM10 21v-5q2-4 4 0v5',refresh:'M21 10A9 9 0 1 0 19 18M21 4v6h-6',down:'M6 9l6 6 6-6',next:'M5 12h14m-5-5 5 5-5 5',plus:'M12 5v14M5 12h14',minus:'M5 12h14',close:'M5 5l14 14M19 5 5 19',check:'m4 12 5 5 11-11',star:'M12 2 9 9 2 12l7 3 3 7 3-7 7-3-7-3Z',list:'M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12',search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6',settings:'M3 6h5m4 0h9M3 12h10m4 0h4M3 18h5m4 0h9M8 4v4m9 2v4m-9 2v4',ban:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M6 6l12 12',target:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',undo:'M9 5l-6 6 6 6M4 11h10q7 0 7 9',pin:'M9 3h10m-1 0v6l3 5H4l4-5 1-6M12 14v8',card:'M6 2h13v18H6zM3 6v16h12m-3-15-2 4 2 4 3-4Z',info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5',lock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',chest:'M3 10v-2a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v12H3zM3 11h7m4 0h7M10 10h4v4h-4z',person:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2'};
@@ -37,6 +37,8 @@ function loadUser(data){
  profile=data;
  state=JSON.parse(localStorage.getItem(stamp())||'null')||{ticks:[],adv:[],run:null,pinned:[]};
  state.ticks=state.ticks.filter(i=>!got(i));state.lines??=[];
+ bookFilter=book.defaults();expandedRecipe='';
+ if(bookOrder.some(([v])=>v===state.bookOrder))bookFilter.order=state.bookOrder;
  b=state.run||{...p.fresh(),planned:true};
  if(b.planned&&b.rules!==6&&!pregame())b.resync=true;
  if('route' in b){
@@ -161,11 +163,14 @@ function header(){
  syncButtons();
 }
 function hero(){
- let n=count(),all=db.goals.length,per=(n/all*100).toFixed(1);
- return '<div class="hero"><div><div class="eyebrow"><span class="orn"></span>'+(profile?'Steam achievements':'Manual checklist')+'</div><h1>'+tabs.find(t=>t[0]===view)[2]+(view==='adventure'?' · Castlevania':'')+'</h1><div class="meterline"><strong>'+n+' <em>/ '+all+'</em></strong><div class="bar"><i style="width:'+per+'%"></i></div><b>'+per+'%</b><span>'+missing()+' left'+(state.ticks.length?' · '+state.ticks.length+' local':'')+'</span></div></div>'+
- (view==='run'?btn('plans',ic('list',19)+'Suggested runs'+ic('next'),'','btn gold'):'')+'</div>'
+ const collection=view==='recipes',n=collection?bookData.rows.filter(e=>e.confirmed).length:count();
+ const all=collection?db.recipes.length:db.goals.length,per=(n/all*100).toFixed(1);
+ return '<div class="hero"><div><div class="eyebrow"><span class="orn"></span>'+(collection?'Evolution collection':profile?'Steam achievements':'Manual checklist')+'</div><h1>'+tabs.find(t=>t[0]===view)[2]+(view==='adventure'?' · Castlevania':'')+'</h1><div class="meterline"><strong>'+n+' <em>/ '+all+'</em></strong><div class="bar"><i style="width:'+per+'%"></i></div><b>'+per+'%</b><span>'+(all-n)+(collection?' unchecked':' left')+(!collection&&state.ticks.length?' · '+state.ticks.length+' local':'')+'</span></div></div>'+
+ (view==='run'?btn('plans',ic('list',19)+'Suggested runs'+ic('next'),'','btn gold'):view==='recipes'?btn('nav',ic('run',18)+'Current build','run','btn gold'):'')+'</div>'
 }
 function render(){
+  if(view==='recipes'&&!location.hash)history.replaceState(null,'','#evolutions');
+ if(view!=='recipes'&&location.hash==='#evolutions')history.replaceState(null,'',location.pathname+location.search);
  header();let body=view==='run'?runView():view==='goals'?goalsView():view==='adventure'?adventureView():recipesView();
  main.innerHTML='<div class="wrap">'+hero()+(err?'<div class="banner">'+esc(err)+' '+(retrySeconds()?'<span id="lookupWait">Retry in '+retrySeconds()+'s. </span>':'')+btn('profile','Check profile','','textbtn')+'</div>':'')+body+
  '</div>'
@@ -496,13 +501,176 @@ function recipeRow(r,live=false){
  return '<div class="recipe"><div class="formula">'+rows+'<b class="op">'+ic('next')+'</b><span class="ing result">'+art(G[r.out])+'<span>'+esc(r.out)+'<small>'+(sealed?'Sealed':recorded?'Obtained':ready?'Check evolution chest':lack.length+' needed')+'</small></span></span></div>'+action+
  ((r.note||tech||hint)?'<p class="hint">'+esc(r.note||hint||tech)+'</p>':'')+'</div>'
 }
-function recipesView(){
- return '<section class="panel"><div class="filters">'+search('recipeq','Search weapon, passive, result or DLC',recipeQ)+btn('nav','Current build '+ic('next'),'run','btn')+'</div><p class="muted">Track a recipe to prioritize its ingredients. Use Record only after the evolution happens in game. Special items and Emerald techs may have extra conditions.</p><div id="booklist">'+recipesList()+'</div></section>'
+let book,bookFilter,bookData,expandedRecipe='';
+const bookOrder=[['build','Build first'],['fewest','Fewest missing'],['passive','By passive'],['set','By set'],['pack','By DLC'],['weapon','Weapon A–Z'],['result','Result A–Z']];
+const bookStatus=[['all','All'],['build','In build'],['one','1 missing'],['ready','Items ready'],['goals','Open goals'],['unchecked','Unchecked'],['checked','Checked'],['sealed','Sealed']];
+function bookSelect(key,label,choices,extra=''){
+ return '<label class="bookSelect '+extra+'"><span>'+label+'</span><select aria-label="'+label+'" id="book-'+key+'" data-book="'+key+'">'+options(choices,bookFilter[key])+'</select></label>'
 }
-function recipesList(){
- const rs=db.recipes.filter(r=>p.clean([r.out,...r.w,...keys(r.p),G[r.out]?.dlc].join(' ')).includes(p.clean(recipeQ)));
- const score=r=>Number(b.recipe===r.out)*10+Number(p.check(b,r).ready)*5+Number(r.w.some(n=>b.items[n]))*2+Number(keys(r.p).some(n=>b.items[n]));
- return '<div class="sub">'+rs.length+' recipes</div>'+(rs.sort((a,c)=>score(c)-score(a)).map(r=>recipeRow(r)).join('')||empty('No matching recipes.'))
+function passiveIndex(result){
+ if(bookFilter.order!=='passive')return '';
+ const buttons=book.passives.filter(n=>result.passCounts.has(n)).map(n=>{
+  const held=b.items[n],selected=bookFilter.passive===n;
+  const title=n+' ('+result.passCounts.get(n)+')'+(held?' in build':'');
+  return btn('bookPassive',art(G[n])+'<span>'+result.passCounts.get(n)+'</span>',n,
+   'passIcon'+(held?' held':'')+(selected?' selected':''),title,'aria-pressed="'+selected+'"')
+ }).join('');
+ return buttons?'<div class="passIndex" role="group" aria-label="Find all recipes for a passive">'+buttons+'</div>':''
+}
+function recipesView(){
+ bookData=book.snapshot(b,done,state.lines);
+ const {progress}=bookData;
+ const result=book.select(bookData,bookFilter);
+ const passives=[['','All passives'],['none','No passive this step'],...book.passives.map(n=>[n,(b.items[n]?'✓ ':'')+n])];
+ const mobileSets=[['','All sets'],...progress.map(s=>[s.id,s.name+'  '+s.checked+'/'+s.names.length])];
+ const mobilePacks=[['','All content'],...book.packs.map(n=>[n,n])];
+ const controls='<div class="bookTools"><div class="bookSearch"><span>Search</span>'+search('recipeq','Weapon, result, character or tech',bookFilter.query)+'</div>'+
+  bookSelect('passive','Passive',passives)+bookSelect('type','Recipe type',[['','All types'],['union','Weapon unions'],['gift','Gifts'],['chain','Multi-step'],['max','Maxed passive']])+
+  bookSelect('order','Sort by',bookOrder)+bookSelect('set','Evolution set',mobileSets,'mobileOnly')+bookSelect('pack','DLC',mobilePacks,'mobileOnly')+'</div>';
+ return '<div class="bookPage"><aside class="panel bookShelf" id="bookShelf">'+bookShelf(result)+'</aside>'+
+  '<section class="bookMain"><div class="panel bookBar">'+controls+'<div id="bookStatus">'+statusBar(result)+'</div></div>'+
+  '<section class="panel bookResults" id="booklist">'+recipesList(result)+'</section></section></div>'
+}
+function bookShelf(result){
+ const pick=(key,id,label,cls='')=>{
+  const active=bookFilter[key]===id;
+  return btn(key==='set'?'bookSet':'bookPack',label,id,'shelfRow '+cls+(active?' selected':''),'','aria-pressed="'+active+'"')
+ };
+ const sets=bookData.progress.map(s=>{
+  const size=s.names.length;
+  return pick('set',s.id,art(G[s.name])+'<span class="shelfName"><strong>'+esc(s.name)+'</strong><span class="bookMeter"><i style="width:'+(100*s.checked/size)+'%"></i></span></span><small>'+s.checked+'/'+size+'</small>','setRow')
+ }).join('');
+ const packs=book.packs.map(name=>{
+  const id=keys(db.groups).find(k=>db.groups[k]===name);
+  const sprite=db.badges[id]?art({name,art:db.badges[id]}):ic('castle',18);
+  return pick('pack',name,sprite+'<span>'+esc(name)+'</span><small>'+result.packCounts[name]+'</small>')
+ }).join('');
+ return '<div class="shelfTitle">'+ic('book',16)+'Evolution sets'+btn('bookSet','All','','shelfAll'+(!bookFilter.set?' on':''))+'</div>'+sets+
+  '<div class="shelfTitle shelfBreak">'+ic('castle',16)+'Game &amp; DLC'+btn('bookPack','All','','shelfAll'+(!bookFilter.pack?' on':''))+'</div>'+packs
+}
+function statusBar(result){
+ return passiveIndex(result)+'<div class="bookTabs">'+bookStatus.map(([key,title])=>{
+  const active=bookFilter.status===key;
+  return btn('bookStatus',esc(title)+' <span>'+result.counts[key]+'</span>',key,'bookTab'+(active?' chosen':''),'','aria-pressed="'+active+'"')
+ }).join('')+'</div>'
+}
+function bookIngredient(n,lv,isPassive){
+ const have=!!b.items[n],max=G[n].max;
+ const text=b.seals.includes(n)&&!have?'Sealed':have?'Lv '+b.items[n]+' / '+lv:lv===1?'Hold':lv===max?'Max · Lv '+lv:'Lv '+lv;
+ const inner=art(G[n])+'<span>'+esc(n)+'<small>'+esc(text)+'</small></span>';
+ const cls='bookIng'+(have?' held':'')+(b.items[n]>=lv?' have':'');
+ if(isPassive)return btn('bookPassive',inner,n,cls+' passive','Filter by '+n);
+ return '<span class="'+cls+'">'+inner+'</span>'
+}
+function recipeSteps(e){
+ const r=e.r;
+ const chain=e.chain.map((step,i)=>{
+  const {req}=p.check(b,step);
+  const ingredients=req.map(([n,l])=>esc(n)+(l>1?' <em>Lv '+l+'</em>':'')).join(' + ');
+  const tech=step.w.map(n=>p.techs[n]).filter(Boolean);
+  const hints=[step.note,tech.length?'Glimmer '+tech.join(', ')+' before the chest.':''].filter(Boolean);
+  return '<div class="bookStep"><b>'+(i+1)+'</b><div>'+ingredients+' → <strong>'+esc(step.out)+'</strong>'+
+   (hints.length?'<small>'+esc(hints.join(' '))+'</small>':'')+'</div></div>'
+ }).join('');
+ const goals=e.goals.map(g=>btn('detail',(done(g.id)?ic('check',14):ic('trophy',14))+esc(g.name),g.id,'chip')).join('');
+ const needs=e.missing.map(n=>{
+  const how=p.method(n,b,done);
+  const hint=how==='Level up'?'':how||reason(n)||'Check unlock';
+  return esc(n)+(hint?' ('+esc(hint)+')':'')
+ });
+ const info=(label,body)=>body?'<p><b>'+label+'</b> '+body+'</p>':'';
+ return '<div class="bookMore">'+chain+
+  info('Missing items',needs.join(' · '))+info('Sealed',esc(e.blocked.join(' · ')))+
+  info('Starting characters',esc(e.starters.join(' · ')))+
+  (goals?'<div class="chips">'+goals+'</div>':'')+'</div>'
+}
+function bookRow(e){
+ const {r,check}=e,expanded=expandedRecipe===r.out;
+ const proof=e.proof?(got(e.proof)?'Confirmed by Steam · ':'Confirmed by local goal · ')+goalLabel(e.proof):'';
+ const tick=btn('bookCheck',e.confirmed?ic('check',15):'',r.out,'tick bookTick'+(e.confirmed?' yes':''),
+  proof||((e.local?'Uncheck ':'Mark collected · ')+r.out),'aria-pressed="'+e.confirmed+'"'+(proof?' disabled':''));
+ const direct=check.req.map(([n,l])=>bookIngredient(n,l,Object.hasOwn(r.p,n))).join('<span class="bookPlus">+</span>');
+ const status=e.obtained?'In this run':e.blocked.length?'Sealed':e.ready?(e.techs.length?'Check tech':'Chest ready'):
+  check.note?'Special condition':e.missing.length?e.missing.length+' missing':e.pending.length>1?'Earlier step':'Items held';
+ const action=e.obtained?badge('Recorded','mint'):e.ready?btn('evolve','Record',r.out,'btn sm ready','Record '+r.out+' after obtaining it in game'):
+  e.tracked?btn('unrecipe',ic('check',13)+'Tracked','','btn sm mint','Stop tracking '+r.out):
+  btn('recipe','Track',r.out,'btn sm','Track '+r.out);
+ const meta=[e.pack,...e.groups.map(s=>s.name)].join(' · ');
+ const hint=[r.note,...e.techs.map(t=>'Glimmer '+t)].filter(Boolean);
+ return '<article class="bookRow'+(expanded?' expanded':'')+'" data-recipe="'+esc(r.out)+'">'+tick+
+  '<div class="bookInputs">'+direct+'</div><span class="bookArrow">'+ic('next',17)+'</span>'+
+  btn('bookExpand',art(G[r.out])+'<span><strong>'+esc(r.out)+'</strong><small>'+esc(meta)+'</small></span>',r.out,'bookOutput','Recipe details for '+r.out,'aria-expanded="'+expanded+'"')+
+  '<div class="bookActions"><span class="bookState '+(e.ready||e.obtained?'mint':e.blocked.length?'blocked':'')+'">'+esc(status)+'</span>'+action+
+  btn('bookExpand',ic('down',16),r.out,'bookExpand','Show steps for '+r.out,'aria-expanded="'+expanded+'"')+'</div>'+
+  (hint.length&&!expanded?'<small class="bookHint">'+esc(hint.join(' · '))+'</small>':'')+(expanded?recipeSteps(e):'')+'</article>'
+}
+function recipesList(result){
+ const {rows,sections}=result,f=bookFilter;
+ const current=bookData.progress.find(s=>s.id===f.set);
+ const filters=[current?.name,f.pack,f.passive==='none'?'No passive':f.passive].filter(Boolean);
+ const progress=current?btn('detail',ic('trophy',14)+current.checked+'/'+current.names.length+' checked',current.id,'textbtn','Open '+current.name+' checklist'):'';
+ const heading='<div class="bookCount"><strong aria-live="polite">'+rows.length+' / '+db.recipes.length+' recipes</strong>'+
+  (filters.length?'<span>'+esc(filters.join(' · '))+'</span>':'')+progress+'<div class="bookLinks">'+btn('bookJump',ic('settings',14)+'Filters','','textbtn')+btn('bookReset',ic('refresh',14)+'Reset','','textbtn')+'</div>'+'</div>';
+ const intro=f.status==='one'?'One new item is missing across the entire recipe. You may still need levels, a tech or a chest.':
+   f.status==='ready'?'All required items are at the right levels. Check any listed tech, then record the result after you collect it.':
+   f.order==='passive'?'Choose an icon to see every recipe using that passive. Each recipe is listed once under its first passive.':
+   f.status==='checked'||f.status==='unchecked'||current?'Checks include Steam evidence and your local collection. Unchecked entries may already be in your save.':
+  'Click a passive to filter. Expand a result for the full recipe. Checkboxes save collection progress locally.';
+ const list=[...sections].map(([name,es])=>{
+  const header=name?'<h3 class="bookSection">'+(G[name]?art(G[name]):'')+esc(name)+'<span>'+es.length+'</span></h3>':'';
+  return header+es.map(bookRow).join('')
+ }).join('');
+ return heading+'<p class="bookHelp">'+intro+'</p>'+(list||empty('No recipes match. '+btn('bookReset','Clear filters','','textbtn')))
+}
+function keepBookFocus(){
+ const active=document.activeElement;
+ if(!active?.matches('.bookPage button[data-ac]'))return ()=>{};
+ const row=active.closest('.bookRow')?.dataset.recipe;
+ const {ac,v}=active.dataset;
+ return ()=>{
+  const next=[...main.querySelectorAll('.bookPage button[data-ac]')].find(el=>
+   el.dataset.ac===ac&&el.dataset.v===v&&el.className.split(' ')[0]===active.className.split(' ')[0]&&
+   el.closest('.bookRow')?.dataset.recipe===row);
+  next?.focus({preventScroll:true})
+ }
+}
+function refreshBook(){
+ const refocus=keepBookFocus();
+ const result=book.select(bookData,bookFilter);
+ $('#bookShelf').innerHTML=bookShelf(result);
+ $('#bookStatus').innerHTML=statusBar(result);
+ $('#booklist').innerHTML=recipesList(result);
+ for(const field of main.querySelectorAll('[data-book]'))field.value=bookFilter[field.dataset.book];
+ refocus();
+}
+function bookPick(key,v){
+ bookFilter[key]=key==='status'||bookFilter[key]!==v?v:'';
+ expandedRecipe='';
+ refreshBook();
+ const bar=main.querySelector('.bookBar');
+ if(bar.getBoundingClientRect().top<0)bar.scrollIntoView({block:'start'})
+}
+function bookExpand(n){
+ const i=bookData.rows.findIndex(e=>e.r.out===n);
+ if(i===-1)return;
+ const old=expandedRecipe,refocus=keepBookFocus();
+ expandedRecipe=old===n?'':n;
+ for(const el of main.querySelectorAll('.bookRow')){
+  const id=el.dataset.recipe;
+  if(id===old||id===n)el.outerHTML=bookRow(bookData.rows.find(e=>e.r.out===id))
+ }
+ refocus();
+}
+function bookCheck(n){
+ const e=bookData.rows.find(e=>e.r.out===n);
+ if(!e||e.proof)return;
+ stash();tickList(state.lines,n);save();
+ bookData=book.snapshot(b,done,state.lines);
+ main.querySelector('.hero').outerHTML=hero();
+ const select=$('#book-set');
+ for(const set of bookData.progress)select.querySelector('option[value="'+set.id+'"]').textContent=set.name+'  '+set.checked+'/'+set.names.length;
+ refreshBook();
+ notify((e.local?'Unchecked · ':'Collected locally · ')+n)
 }
 function goalsView(){
  let sets=[['all','All sets'],...Object.entries(db.groups).filter(([i])=>db.goals.some(g=>g.group==i))];
@@ -625,6 +793,11 @@ function addItem(n,advance=false){
  recorded();notify(n+' · Lv '+b.items[n]+(advance?' · Run level '+b.level:''))
 }
 const actions={
+ bookExpand,bookCheck,
+ bookSet:v=>bookPick('set',v),bookPack:v=>bookPick('pack',v),
+ bookPassive:v=>bookPick('passive',v),bookStatus:v=>bookPick('status',v),
+ bookJump:()=>{main.querySelector('.bookBar').scrollIntoView({block:'start'});$('#recipeq').focus({preventScroll:true})},
+  bookReset:()=>{bookFilter=book.defaults();expandedRecipe='';delete state.bookOrder;save();$('#recipeq').value='';refreshBook();actions.bookJump()},
  nav:n=>{view=n;modal.close();render();window.scrollTo(0,0)},
  close:()=>modal.close(),profile:profileDialog,help,clearData,confirmClear,refresh:()=>profile?sync(profile.sid):profileDialog(),sync:()=>sync($('#steamuser').value),
  manual:()=>{cancelLookup();localStorage.setItem('nightfall.v1.mode','manual');err='';loadUser(null);modal.close();render()},
@@ -683,7 +856,7 @@ document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='conn
 document.addEventListener('input',e=>{
  const {id,value:v}=e.target;
  if(id==='goalq'){filter.query=v;$('#goalitems').innerHTML=goalList()}
- if(id==='recipeq'){recipeQ=v;$('#booklist').innerHTML=recipesList()}
+ if(id==='recipeq'){bookFilter.query=v;expandedRecipe='';refreshBook()}
  if(id==='advq'){advQ=v;$('#advitems').innerHTML=advs()}
  if(id==='pickq'){tmp.query=v;pickerList()}
  if(id==='planq'){
@@ -693,6 +866,11 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const {id,value:v}=e.target;
+ if(e.target.dataset.book){
+  const key=e.target.dataset.book;
+  if(key==='order'){state.bookOrder=v;save()}
+  bookPick(key,v);return
+ }
  if(['planGroup','planChar','planStage','planSets'].includes(id)){
   const filters={group:$('#planGroup').value,char:$('#planChar').value,stage:$('#planStage').value,includeSets:$('#planSets').checked};
   showPlans(filters);$('#'+id).focus();return
@@ -708,9 +886,10 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!modal.open&&document.activeElement.tagName==='INPUT')document.activeElement.blur()
 });
 async function init(){
- db=await (await fetch('./catalog.json')).json();p=makePlanner(db);G=db.gear;C=db.chars;S=db.stages;
+ db=await (await fetch('./catalog.json?v=book7')).json();p=makePlanner(db);book=makeEvolutionBook(db,p);G=db.gear;C=db.chars;S=db.stages;
  if(!localServer)sprites=await fetch('./art.json').then(r=>r.json()).catch(()=>({}));
  const manual=localStorage.getItem('nightfall.v1.mode')==='manual';
+ if(location.hash==='#evolutions')view='recipes';
  loadUser(manual?null:cache);
  render();
  if(location.hash==='#connect')profileDialog();

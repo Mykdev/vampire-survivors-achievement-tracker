@@ -112,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
                             except OSError:return self.send(200,b,'image/png',True)
                 return self.send(200,f.read_bytes(),'image/png',True)
             except Exception:return self.send(404,{})
-        files={'/rules.js':('rules.js','text/javascript; charset=utf-8'),'/optimizer.js':('optimizer.js','text/javascript; charset=utf-8'),'/steam.js':('steam.js','text/javascript; charset=utf-8'),'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css'),'/catalog.json':('catalog.json','application/json'),'/mark.svg':('mark.svg','image/svg+xml'),'/sky.svg':('sky.svg','image/svg+xml'),'/logic.js':('logic.js','text/javascript; charset=utf-8'),'/cinzel.ttf':('cinzel.ttf','font/ttf')}
+        files={'/evolutions.js':('evolutions.js','text/javascript; charset=utf-8'),'/rules.js':('rules.js','text/javascript; charset=utf-8'),'/optimizer.js':('optimizer.js','text/javascript; charset=utf-8'),'/steam.js':('steam.js','text/javascript; charset=utf-8'),'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css'),'/catalog.json':('catalog.json','application/json'),'/mark.svg':('mark.svg','image/svg+xml'),'/sky.svg':('sky.svg','image/svg+xml'),'/logic.js':('logic.js','text/javascript; charset=utf-8'),'/cinzel.ttf':('cinzel.ttf','font/ttf')}
         if u.path in files:
             file,typ=files[u.path]
             if (HERE/file).is_file():return self.send(200,(HERE/file).read_bytes(),typ)
