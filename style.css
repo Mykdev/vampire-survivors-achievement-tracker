@@ -78,3 +78,52 @@ footer{justify-content:space-between;color:#858ca6;padding:27px 3px;font-size:12
 .siteNotice details[open]{grid-column:1/-1}
 .siteNotice a:hover,.siteNotice summary:hover{color:#ffdfaf}
 @media(max-width:700px){.siteNotice.wrap{grid-template-columns:1fr;gap:12px}.noticeLine{flex-direction:column;gap:8px;align-items:flex-start}.noticeLine .textbtn{padding-left:0}}
+
+/* Run summary and route search */
+.brief{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,1.7fr) minmax(205px,1fr);align-items:center;gap:18px;margin:0 0 18px;padding:16px 21px;border:1px solid #524438;border-radius:12px;background:linear-gradient(112deg,#27212a,#181b26 55%)}
+.brief small,.routeControls label,.altHeading{font:650 11px/1.4 "Segoe UI",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.09em;color:var(--gold)}
+.briefStart,.briefGoals>div,.planLine,.segment,.runReward{display:flex;align-items:center;gap:8px}
+.briefStart>.big{width:54px;height:55px}
+.briefStart strong,.briefSettings strong,.segment span,.steps small{display:block}
+.briefStart>div,.segment>div,.briefSettings{min-width:0;overflow-wrap:anywhere}
+.briefStart strong{font-size:16px}
+.briefStart span,.briefSettings span,.steps small,.segment span,.segment small{color:#b3b9cd;font-size:12px}
+.briefSettings strong{font-size:13px;margin:3px 0}
+.briefGoals{border-inline:1px solid #413945;padding:0 18px}
+.briefGoals>div,.planLine{flex-wrap:wrap;margin-top:6px}
+.runReward{background:#131621;border:1px solid #414050;border-radius:6px;font-size:12px;padding:4px 8px 4px 4px;overflow-wrap:anywhere;max-width:100%;text-align:left}
+.runReward:hover{border-color:#cda568}
+.runReward .medal{height:24px;width:24px}
+.steps p+p{margin-top:6px}
+.steps .afterRun{border-top:1px solid #353442;padding-top:8px;color:var(--mint)}
+.routeControls{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:10px;margin:0 0 8px}
+.routeControls label{min-width:0;display:block}
+.routeControls select{width:100%;font:400 13px "Segoe UI",system-ui,sans-serif;letter-spacing:0;color:var(--fg);text-transform:none;display:block;margin-top:5px;min-height:39px}
+.routeControls+.line{margin-bottom:10px;flex-wrap:wrap}
+.setToggle{display:flex;align-items:center;gap:5px;color:#cbd0df;font-size:13px;margin-left:auto;cursor:pointer}
+.setToggle input{appearance:auto;accent-color:var(--gold);width:16px;height:16px;min-height:0;padding:0}
+.topRun{background:#242332;border:1px solid #69543b;border-radius:10px;padding:14px;margin:12px 0 0}
+.plan .mainRewards{color:var(--fg);font-size:14px}
+.planLine{margin:0 0 7px}
+.altHeading{margin:22px 0 0}
+.forecast{background:#121620;padding:4px 15px;border:1px solid #333848;border-radius:9px;margin-top:8px}
+.forecast summary{font-weight:600}
+.segment{border-top:1px solid #36394a;padding:9px 0;gap:12px;font-size:13px}
+.segment>b{color:var(--gold)}
+.segment small{color:var(--mint)}
+.segment .pic{width:36px;height:38px}
+@media(max-width:1020px){
+ .brief{grid-template-columns:1fr 1.6fr;gap:12px}
+ .briefGoals{border-right:0}
+ .briefSettings{grid-column:1/-1;border-top:1px solid #413945;padding-top:8px}
+ .briefSettings strong{display:inline;margin:0 8px}
+}
+@media(max-width:640px){
+ .brief{grid-template-columns:minmax(0,1fr);padding:13px 15px}
+ .briefGoals{border:0;padding:0}
+ .routeControls{grid-template-columns:1fr 1fr}
+ .routeControls label:first-child{grid-column:1/-1}
+ .briefSettings strong{display:block;margin:3px 0}
+ .topRun{padding:12px}
+ .plan .btn{white-space:nowrap}
+}

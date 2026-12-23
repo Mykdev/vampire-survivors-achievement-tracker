@@ -38,6 +38,7 @@ function loadUser(data){
  state=JSON.parse(localStorage.getItem(stamp())||'null')||{ticks:[],adv:[],run:null,pinned:[]};
  state.ticks=state.ticks.filter(i=>!got(i));state.lines??=[];
  b=state.run||{...p.fresh(),planned:true};
+ if(b.planned&&b.rules!==6&&!pregame())b.resync=true;
  if('route' in b){
   if(pregame()&&!b.focus.length)b.planned=true;
   b.start??=C[b.char]?.start||[];delete b.route;
@@ -73,7 +74,11 @@ function applyProfile(data,quiet=false){
  const isSame=profile?.sid===data.sid,delta=keys(data.done).filter(i=>!got(i)).length;
  const snapshot={done:data.done,name:data.name,sid:data.sid,at:data.at,user:data.sid};
  localStorage.setItem('nightfall.v1.profile',JSON.stringify(snapshot));localStorage.setItem('nightfall.v1.mode','steam');
- if(isSame){profile=snapshot;state.ticks=state.ticks.filter(i=>!got(i));refreshPlan(delta>0);save()}else loadUser(snapshot);
+ if(isSame){
+  profile=snapshot;state.ticks=state.ticks.filter(i=>!got(i));
+  if(delta>0&&b.planned&&!pregame())b.resync=true;
+  refreshPlan(delta>0);save()
+ }else loadUser(snapshot);
  if(!quiet&&$('#connect')){modal.close();if(location.hash==='#connect')history.replaceState(null,'',location.pathname+location.search)}
  if(!quiet&&cached&&!delta)notify('Showing the last Steam result. Refresh again after 30 seconds.');
  else if(!quiet||isSame&&delta)notify(isSame?delta+' new unlocks · '+keys(data.done).length+' on Steam':data.name+' · '+keys(data.done).length+' earned on Steam');
@@ -200,14 +205,15 @@ function shoppingList(items){
  }).join('')
 }
 const axes=['Character','Weapons','Map','Special'];
-function planOptions(){return {lines:state.lines,seals:b.seals,slots:b.slots,pinned:state.pinned}}
+function planOptions(){return {lines:state.lines,seals:b.seals,slots:b.slots,pinned:state.pinned,group:state.scope??'all',includeSets:!!b.includeSets}}
 function pregame(){
  return b.level===1&&!b.history.length&&!b.recipe&&!b.glimmers?.length&&keys(b.items).every(n=>(b.start||C[b.char]?.start||[]).includes(n)&&b.items[n]===1)
 }
 function refreshPlan(force=false){
  if(!b.planned||!pregame())return;
- if(!force&&b.rules===5&&b.plan?.length&&b.plan.every(i=>!done(i)))return;
- const plan=p.bestRuns(done,planOptions())[0];
+ if(state.scope!=null&&state.scope!=='all'&&!db.goals.some(g=>g.group===+state.scope&&!done(g.id)))state.scope='all';
+ if(!force&&b.rules===6&&b.plan?.length&&b.plan.every(i=>!done(i)))return;
+ const plan=routes(planOptions()).plans[0];
  if(plan)b=p.buildPlan(plan);
  else b={...p.fresh(),seals:b.seals,slots:b.slots,planned:true}
 }
@@ -263,7 +269,9 @@ function directionsFor(id){
   3840:'The four spell evolutions can be split across runs. Recheck Steam after the last one.',
   3842:'These two evolutions can be split across runs. Record each one below after opening its chest.',
   3843:'Clear a stage separately with each character. Turn Endless off and record each clear below.',
-  4127:'Enter the Throne Room with Richter after opening the King’s Gate. Survive the showdown to get the Black Disk.',
+  4126:'Go south through the forest and turn east toward the lower castle entrance. Summon Treant at the red skull and take its relic.',
+  4864:'On normal Emerald Diorama, cross the south edge of the Junction with the recommended character. Follow the distant skull to the second platform. Defeat the boss there and take its weapon.',
+  4127:'Finish other targets first. Go north from King’s Gate, cross the bridge into the Throne Room and survive the showdown.',
   4357:'The two spell evolutions can be split across runs. Recheck Steam after the last one.',
   4372:'On character select, switch the starting weapon using the alternate skin, then use each selector in a run. Check each one here after using it.',
   4636:'Select Virginia with Twin Dragon. Glimmer at least 11 techs. Take several Emerald weapons and learn techs before evolving them.',
@@ -290,24 +298,45 @@ function directionsFor(id){
  return tips[id]||'';
 }
 
+function runBrief(a){
+ const r=a.plan,ids=[...r.ids,...r.bonus];
+ if(!ids.length)return '';
+ const d=p.describe(r,b,done,state.lines);
+ const start=(b.start||[]).join(' + ')||'No weapon';
+ const on=keys(b.settings).filter(k=>b.settings[k]),off=keys(b.settings).filter(k=>!b.settings[k]);
+ const headline=d.skin?d.skin+' · '+start:start;
+ const goals=r.ids.length?r.ids:r.bonus;
+ const rewards=goals.slice(0,5).map(id=>btn('detail',medal(goal(id))+esc(goalLabel(id)),id,'runReward')).join('');
+ const selected=b.group!=null&&b.group!=='all'?db.groups[b.group]:'All achievements';
+ return '<section class="brief"><div class="briefStart">'+art(C[b.char],'big')+'<div><small>'+esc(selected)+'</small><strong>'+esc(b.char)+'</strong><span>'+esc(headline)+'</span></div></div>'+
+  '<div class="briefGoals"><small>'+(r.ids.length?r.ids.length+' target'+(r.ids.length===1?'':'s'):'Partial progress')+' · '+esc(b.stage)+(b.settings.Inverse?' · Inverse':'')+'</small><div>'+rewards+(goals.length>5?badge('+'+(goals.length-5)):'')+'</div></div>'+
+  '<div class="briefSettings"><small>'+b.slots+' weapons · '+b.seals.length+' seals</small><strong>'+esc(on.length?on.join(' · '):'All modes off')+'</strong>'+
+  (off.length?'<span>Off · '+esc(off.join(', '))+'</span>':'')+'</div></section>'
+}
 function overview(a){
  const g=a.plan,rows=[];
  if(!g.ids.length&&!g.bonus.length)return '';
- if(g.outputs.length)rows.push('<b>Evolve</b> · '+esc(g.outputs.slice().reverse().join(' / ')));
- if(g.steps.length)rows.push('<b>Checklist</b> · '+esc(g.steps.map(t=>t[1]).join(' / ')));
+ const d=p.describe(g,b,done,state.lines);
  const tips=uniq([...g.ids,...g.bonus].map(directionsFor).filter(Boolean));
  if(g.ids.includes(1555)&&g.ids.includes(1564))tips.splice(tips.indexOf(directionsFor(1555)),1);
  if(g.ids.includes(1050)&&g.ids.includes(1051))tips.splice(tips.indexOf(directionsFor(1050)),1);
  if(b.char==='Eleanor Uziron'&&a.pickups.some(x=>x.how==='Character gift'))rows.push('Collect SpellStream at level 10 and SpellStrike at level 20.');
  if(g.ids.some(id=>[4881,4883].includes(id))&&b.items['Penshin Fatcha'])rows.push('Open the Penshin Fatcha slot to select your tuna form.');
  if(b.fishEvolved&&g.ids.includes(4883))rows.push('First evolution recorded. Pick up a Vacuum at level 12 or higher.');
+ if(d.portals.length)rows.push('<b>Portal</b> · '+esc(d.portals.join(' / ')));
+ for(const goal of d.damage)rows.push('<b>Before evolving</b> · '+esc(goal.desc));
+ for(const x of d.outputs){
+  const ingredients=[...x.weapons,...x.passives.map(([name,max])=>name+(max?' (max)':''))];
+  rows.push(esc(ingredients.join(' + '))+' → <b>'+esc(x.name)+'</b>'+
+   (x.glimmers.length?'<small>Glimmer '+esc(x.glimmers.join(', '))+' before the chest.</small>':''));
+ }
+ if(d.finish.length)rows.push('<b>Finish the evolution</b> · Max '+esc(d.finish.join(' and '))+' before leaving.');
  for(const s of tips)rows.push(esc(s));
- const settings=keys(b.settings).filter(k=>b.settings[k]);
  const learned=n=>b.glimmers?.includes(n);
  const techList=g.learn?.length?'<details><summary>Distinct techs · '+g.learn.filter(learned).length+' / '+g.learn.length+'</summary>'+
   g.learn.map(n=>'<div class="family">'+btn('glimmer',learned(n)?ic('check',16):'',n,'tick '+(learned(n)?'yes':''),'Learned '+p.techs[n])+'<span>'+esc(n)+' → '+esc(p.techs[n])+'</span></div>').join('')+'</details>':'';
- return '<div class="steps"><p><b>Setup</b> · '+b.slots+' weapon slots · '+esc(settings.length?settings.join(', ')+' on':'All modes off')+'</p>'+
-  rows.map(s=>'<p>'+s+'</p>').join('')+techList+'</div>'
+ const next=d.opens.length?'<p class="afterRun">Opens next · '+esc(d.opens.slice(0,4).map(goalLabel).join(' / '))+(d.opens.length>4?' +'+(d.opens.length-4):'')+'</p>':'';
+ return rows.length||techList||next?'<div class="steps">'+rows.map(s=>'<p>'+s+'</p>').join('')+techList+next+'</div>':''
 }
 function detail(id){
  const g=goal(id),gates=p.missing(g,done,state.lines),links=g.children.filter(i=>!done(i));
@@ -344,30 +373,84 @@ function detail(id){
   checklist+family(id)+(recipes.length?'<h3>Evolution requirements</h3>'+recipes.map(r=>recipeRow(r)).join(''):'')+
   (links.length?'<h3>Helps unlock</h3><div class="chips">'+links.map(i=>btn('detail',esc(goal(i).match),i,'chip')).join('')+'</div>':''),true)
 }
-function showPlans(){
- const plans=p.bestRuns(done,planOptions());tmp={plans};
- const cards=plans.map((r,i)=>{
-  const gear=keys(r.gear).filter(n=>!r.start.includes(n)),gs=r.ids.map(goal),side=r.bonus.map(goal);
-  const title=[r.character?r.char:'Any unlocked character',r.map?r.stage:'Any suitable stage'].join(' · ');
-  const key=p.clean([title,r.char,r.stage,...gear,...r.outputs,...gs.concat(side).flatMap(g=>[g.name,g.desc])].join(' '));
-  const skin=r.char==='Diva No. 5'?(r.start[0]==='Twin Dragon'?'Virginia':'Retro Pod'):C[r.char].start[0]!==r.start[0]?'Alternate starter':'';
-  const info=[shortModes(r.settings),r.slots+' slots',r.start.length?'Start with '+r.start.join(' + '):'No starting weapon'];
-  if(skin)info.push(skin);
-  if(!r.character||!r.map)info.unshift(r.char+' · '+r.stage);
-  return '<div class="plan" data-q="'+esc(key)+'">'+art(C[r.char],'big')+'<div class="grow"><strong>'+esc(title)+'</strong>'+
-   '<span>'+badge(gs.length?gs.length+' targets':'Progress only','golden')+' '+esc(info.join(' · '))+'</span>'+
-   groups(gs,rows=>esc(rows.map(g=>g.desc).join(' ')))+
-   (gear.length?'<p><b>Build</b> · '+esc(gear.join(' / '))+'</p>':'')+
-   (side.length?'<details><summary>'+side.length+' additional counters or checklist goals</summary><p>'+esc(side.map(g=>g.match).join(' · '))+'</p></details>':'')+
-   '</div>'+btn('useplan','Load '+ic('next',15),i,'btn sm')+'</div>'
- }).join('');
- const other=db.goals.filter(g=>!done(g.id)&&!p.prereq(g,done,state.lines).length&&(g.adv||g.kind==='Milestone'||g.kind==='Checklist'&&([3840,4357].includes(g.id)||!p.pendingLines(g.id,done,state.lines).length)));
- openDialog('Suggested runs','<p>Ranked by compatible unfinished targets, then by what they help unlock. Counters and partial checklists are shown separately. Verify purchases, skins and random drops in game.</p>'+
-  '<div class="line">'+badge(b.slots+' weapon slots')+' '+badge(b.seals.length+' seals')+btn('setup','Settings','','textbtn')+btn('seals','Seals','','textbtn')+'</div>'+
-  search('planq','Find a character, weapon, stage or achievement')+'<div id="planlist">'+cards+'</div><p id="noPlans" '+(plans.length?'hidden':'')+'>'+(missing()?other.length&&!plans.length?'See the remaining objectives below.':'No matching runs. Check seals, settings or an achievement’s requirements.':'All achievements complete.')+'</p>'+
-  (other.length?'<details'+(plans.length?'':' open')+'><summary>Outside a single run · '+other.length+'</summary>'+other.map(g=>smallGoal(g)).join('')+'</details>':''),true)
+// Only a snapshot of the inputs determines the route. Editing equipment does
+// not mutate the search cache, and switching profiles never shares progress.
+let routeCache;
+function routes(opts){
+ const key=JSON.stringify([stamp(),db.goals.filter(g=>done(g.id)).map(g=>g.id),opts]);
+ if(key!==routeCache?.key)routeCache={key,result:p.schedule(done,opts)};
+ return routeCache.result
 }
-
+const modeLine=settings=>keys(settings).filter(k=>settings[k]).join(' · ')||'All modes off';
+const goalLabel=id=>goal(id).name.replace(/^EXTRA: /,'');
+function preview(path){
+ if(path.length<2)return '';
+ return '<details class="forecast"><summary>Projected route · '+path.length+' runs</summary>'+
+  '<p>Assumes each target is earned. Only the first run is ready to load. Sync after playing to recalculate.</p>'+
+  path.map((r,i)=>'<div class="segment"><b>'+(i+1)+'</b>'+art(C[r.char])+'<div><strong>'+esc(r.char)+' · '+esc(r.start.join(' + ')||'No weapon')+'</strong><span>'+
+   esc(r.stage+(r.settings.Inverse?' · Inverse':''))+'</span><small>'+esc(r.ids.map(goalLabel).join(' · ')||r.steps.map(t=>t[1]).join(' / '))+'</small></div></div>').join('')+'</details>'
+}
+function planCard(r,i,recommended){
+ const build=p.buildPlan(r),d=p.describe(r,build,done,state.lines);
+ const need=d.acquisition.filter(x=>x.method==='Level up'||x.method==='After weapon');
+ const collect=d.acquisition.filter(x=>!need.includes(x));
+ const gs=r.ids.map(goal),side=r.bonus.map(goal);
+ const key=p.clean([r.char,r.stage,d.skin,...r.start,...keys(r.gear),...r.outputs,...gs.concat(side).flatMap(g=>[g.name,g.desc])].join(' '));
+ const info=[r.start.join(' + ')||'No weapon',d.skin,shortModes(r.settings)].filter(Boolean);
+ return '<article class="plan'+(recommended?' topRun':'')+'" data-q="'+esc(key)+'">'+art(C[r.char],'big')+'<div class="grow">'+
+  '<div class="planLine">'+(recommended?badge('Recommended','mint'):'')+badge(r.ids.length?r.ids.length+' target'+(r.ids.length===1?'':'s'):'Partial progress','golden')+
+  (r.pins.length?badge('Pinned'):'')+'</div>'+
+  '<strong>'+esc(r.char)+' · '+esc(r.stage)+'</strong><span>'+esc(info.join(' · '))+'</span>'+
+  (gs.length?'<p class="mainRewards">'+esc(gs.map(g=>goalLabel(g.id)).join(' · '))+'</p>':'')+
+  (need.length?'<p><b>Pick</b> '+esc(need.map(x=>x.n).join(' / '))+'</p>':'')+
+  (collect.length?'<p><b>Other sources</b> '+esc(collect.map(x=>x.n+' ('+x.method+')').join(' / '))+'</p>':'')+
+  (d.damage.length?'<p><b>Before evolving</b> '+esc(d.damage.map(g=>g.desc).join(' '))+'</p>':'')+
+  (side.length?'<p><b>Also progresses</b> '+esc(side.map(g=>goalLabel(g.id)).join(' · '))+'</p>':'')+
+  '<details><summary>Requirements and settings</summary><p>'+esc(modeLine(r.settings))+' · '+r.slots+' slots</p>'+
+  groups(gs.concat(side),rows=>esc(rows.map(g=>g.desc).join(' ')))+
+  (d.opens.length?'<p><b>Opens next</b> '+esc(d.opens.map(goalLabel).join(' · '))+'</p>':'')+'</details></div>'+
+  btn('useplan','Load '+ic('next',15),i,recommended?'btn primary sm':'btn sm')+'</article>'
+}
+function showPlans(filters={}){
+ if(typeof filters!=='object')filters={};
+ const opts={...planOptions(),...filters};
+ const {plans,path}=routes(opts);
+ tmp={plans,opts};
+ const choices=[['all','All achievements']];
+ for(const [id,title] of Object.entries(db.groups)){
+  const count=db.goals.filter(g=>g.group===+id&&!done(g.id)).length;
+  if(count||id==opts.group)choices.push([id,title+' ('+count+')']);
+ }
+ const controls='<div class="routeControls">'+
+  '<label>Focus<select id="planGroup">'+options(choices,opts.group)+'</select></label>'+
+  '<label>Character<select id="planChar">'+options([['','Best available'],...keys(C).filter(c=>p.openChar(c,done)).sort().map(c=>[c,c])],opts.char||'')+'</select></label>'+
+  '<label>Stage<select id="planStage">'+options([['','Best available'],...keys(S).filter(s=>!p.stageGate(s)||done(p.stageGate(s))).sort().map(s=>[s,s])],opts.stage||'')+'</select></label></div>';
+ const other=db.goals.filter(g=>!done(g.id)&&(opts.group==='all'||g.group===+opts.group)&&!p.prereq(g,done,state.lines).length&&(g.adv||g.kind==='Milestone'||g.kind==='Checklist'&&([3840,4357].includes(g.id)||!p.pendingLines(g.id,done,state.lines).length)));
+ const alternative=plans.length>1?'<h3 class="altHeading">Other runs you can start now</h3>':'';
+ let noMatch=missing()?'No matching run. Try another stage, clear a seal or change your weapon limit.':'All achievements complete.';
+ if(!plans.length&&(opts.seals.length||opts.slots<6)){
+  const retry=p.bestRuns(done,{...opts,seals:[],slots:6})[0];
+  if(retry){
+   const blocked=uniq([...retry.start,...keys(retry.gear),...retry.outputs]).filter(n=>opts.seals.includes(n));
+   const needed=uniq([...retry.start,...keys(retry.gear)]).filter(n=>G[n].type==='weapon').length;
+   noMatch='For a '+retry.char+' run on '+retry.stage+', '+[
+    blocked.length?'unseal '+blocked.join(', '):'',needed>opts.slots?'allow '+needed+' weapon slots':''
+   ].filter(Boolean).join(' and ')+'.';
+   if(!blocked.length&&needed<=opts.slots)noMatch='Try the default six weapon slots with no seals.';
+  }
+ }
+ const pins=state.pinned.filter(i=>!done(i));
+ const pinNote=pins.length&&!plans.some(r=>r.pins.length)?note('No pinned goal or prerequisite fits these filters.'):'';
+ openDialog('Suggested runs',controls+
+  '<div class="line">'+badge(b.slots+' weapon slots')+' '+badge(b.seals.length+' seals')+btn('setup','Settings','','textbtn')+btn('seals','Seals','','textbtn')+
+   '<label class="setToggle"><input id="planSets" type="checkbox" '+(opts.includeSets?'checked':'')+'> Include unchecked set pieces</label></div>'+pinNote+
+  (opts.includeSets?'<p class="muted">Steam may have no record of individual evolutions. Check them off in the achievement details to avoid repeats.</p>':'')+
+  (plans.length?search('planq','Search available runs'):'')+
+  '<div id="planlist">'+(plans.length?planCard(plans[0],0,true)+preview(path)+alternative+plans.slice(1).map((r,i)=>planCard(r,i+1,false)).join(''):'')+'</div>'+
+  '<p id="noPlans" '+(plans.length?'hidden':'')+'>'+esc(noMatch)+'</p>'+
+  (other.length?'<details'+(plans.length?'':' open')+'><summary>Outside a single run · '+other.length+'</summary>'+other.map(g=>smallGoal(g)).join('')+'</details>':'')+
+  '<p class="muted">The planner compares short sequences. Drops, character purchases and collection progress depend on your save. Loading a run remembers its focus.</p>',true)
+}
 function runView(){
  const a=p.advice(b,done,state.lines),{live,picks,goalsHere,blocked,side}=a,gate=p.charGate(b.char),starter=b.start||C[b.char]?.start||[],ready=live.filter(r=>r.ready),sealed=live.filter(r=>r.sealed||r.lack.some(([n])=>b.seals.includes(n)));
  const targets=uniq([...b.focus,...state.pinned]).filter(i=>!done(i));
@@ -385,11 +468,13 @@ function runView(){
  if(b.slots<6&&!done(540))warnings+=note('To limit weapon slots, unlock '+btn('detail','Mindbender',540,'textbtn')+'.');
  if(b.char&&!gate&&!p.openChar(b.char,done))warnings+=note('Steam does not confirm this character. Use a verified character for run suggestions.');
  if(b.settings['Random Level Ups']&&b.special!==4884)warnings+=note('Random Level Ups is on. Turn it off in game to choose your items manually.');
+ if(b.resync)warnings+=note('Your saved build is still here. '+btn('plans','Choose a new plan','','textbtn'));
+ if(a.lost.length)warnings+=note('This build no longer fits '+esc(a.lost.map(goalLabel).join(', '))+'. Undo your last change or '+btn('plans','replan','','textbtn'));
  if(sealed.length)warnings+=note('Check your seals for '+esc(sealed.map(x=>x.out).join(', '))+'.');
  if(blocked.length){const n=blocked[0];warnings+=note(n==='Mart-Hello'&&b.stage==='Biggus Discus'?'Get Mart-Hello south of spawn. Add it as a weapon after the pickup.':esc(n)+' may need a starter or a map pickup. '+esc(reason(n)||'Check the character selector.'))}
  const compare=picks.length?btn('compare',ic('card',18)+'Compare new items','','btn compare'):'';
  const list=groups(goalsHere,rows=>rows.map(g=>smallGoal(g)).join(''))+(side.length?'<details><summary>Additional progress · '+side.length+'</summary>'+side.map(g=>smallGoal(g)).join('')+'</details>':'')||empty(missing()?'No compatible targets for this setup. '+btn('plans','Find another run','','textbtn'):'All achievements complete.');
- return '<div class="columns"><div class="stack"><section class="panel build">'+cardTitle('run','Current build','<div class="line">'+btn('undo',ic('undo'),'', 'mini bare','Undo last build change',undo.length?'':'disabled')+btn('reset',ic('refresh',15)+'New run','','textbtn')+'</div>')+
+ return runBrief(a)+'<div class="columns"><div class="stack"><section class="panel build">'+cardTitle('run','Current build','<div class="line">'+btn('undo',ic('undo'),'', 'mini bare','Undo last build change',undo.length?'':'disabled')+btn('reset',ic('refresh',15)+'New run','','textbtn')+'</div>')+
  '<div class="selectors">'+selector('char',C[b.char],b.char)+selector('stage',S[b.stage],b.stage)+'</div>'+
  '<div class="levelrow"><label for="level">Level</label><div class="counter">'+btn('level',ic('minus',14),-1,'','Decrease level')+'<input id="level" type="number" min="1" max="999999" value="'+b.level+'">'+btn('level',ic('plus',14),1,'','Increase level')+'</div><span class="flex"></span>'+btn('setup',ic('settings',16)+'Settings','','textbtn')+btn('seals',ic('ban',15)+'Seals'+(b.seals.length?' ('+b.seals.length+')':''),'','textbtn')+'</div>'+
  slots('weapon',b.slots)+slots('passive',6)+slots('arcana',3)+
@@ -513,7 +598,7 @@ function seals(){
  const chip=n=>btn('toggleSeal',art(G[n])+esc(n)+(b.seals.includes(n)?ic('close',13):ic('ban',13)),n,'chip');
  openDialog('Seal planner','<p>Set the same seals in <b>Collection</b> before you start. This list filters future recommendations. Keep the character’s starter, desired evolutions and required passives open.</p><h3>Keep available</h3><div class="chips">'+hold.filter(n=>G[n]).map(n=>b.seals.includes(n)?chip(n):'<span class="chip">'+art(G[n])+esc(n)+'</span>').join('')+'</div><h3>Optional seals for this build</h3><div class="chips">'+suggest.map(chip).join('')+'</div><h3>Recorded seals · '+b.seals.length+'</h3><div class="chips">'+b.seals.map(chip).join('')+'</div><div class="actions">'+btn('select','Edit all seals','seal','btn primary')+btn('clearSeals','Clear list')+'</div>',true)
 }
-function help(){openDialog('How Nightfall works','<p><b>Steam profile</b> · '+'Paste your public Steam profile URL and choose Look up achievements. Use the refresh button after a run.'+' Confirmed achievements are hidden by default. A checkmark tracks a goal locally until Steam confirms it. Use Achievements → Local checks to undo one.</p><p><b>Load a run</b> to set the character, its default starter, and a stage. The tracker cannot see your save, random choices, secret unlocks or purchases. Edit slots to match alternate skins, stage pickups or gifts. Still to pick lists missing items. Click a slot to edit its level. Undo reverses the last build edit.</p><p><b>Compare new items</b> ranks unequipped items you enter. Daily challenges, special conditions, technique unlocks and chests must be verified in game. “Record” means you have actually seen the evolution.</p><p>Suggested runs follow unlock dependencies and count compatible targets. Counters and partial checklists appear separately. Steam can confirm a goal only after a sync. Adventure steps are independent.</p><hr><p>Steam Community provides achievement names, icons and public progress. Game sprites and stage images come from the Vampire Survivors Wiki. Reference data and artwork belong to their respective creators.</p><div class="sources">'+[
+function help(){openDialog('How Nightfall works','<p><b>Steam profile</b> · '+'Paste your public Steam profile URL and choose Look up achievements. Use the refresh button after a run.'+' Confirmed achievements are hidden by default. A checkmark tracks a goal locally until Steam confirms it. Use Achievements → Local checks to undo one.</p><p><b>Load a run</b> to set the character, its default starter, and a stage. The tracker cannot see your save, random choices, secret unlocks or purchases. Edit slots to match alternate skins, stage pickups or gifts. Still to pick lists missing items. Click a slot to edit its level. Undo reverses the last build edit.</p><p><b>Compare new items</b> ranks unequipped items you enter. Daily challenges, special conditions, technique unlocks and chests must be verified in game. “Record” means you have actually seen the evolution.</p><p>Suggested runs compare short routes through your unlocks. Each step assumes success on the previous run. Counters and partial checklists stay separate. Filter by DLC or lock in a character and stage before loading a plan. Steam can confirm a goal only after a sync. Adventure steps are independent.</p><hr><p>Steam Community provides achievement names, icons and public progress. Game sprites and stage images come from the Vampire Survivors Wiki. Reference data and artwork belong to their respective creators.</p><div class="sources">'+[
  ['Steam achievements','https://steamcommunity.com/stats/1794680/achievements/'],['Character index','https://justgameguides.com/game/vampire-survivors/characters'],['Evolution data','https://justgameguides.com/game/vampire-survivors/evolutions'],['Weapon sprites and mechanics','https://vampire.survivors.wiki/w/Weapons'],['Adventure checklist','https://justgameguides.com/game/vampire-survivors/adventures/ode-to-castlevania'],['Castlevania walkthrough','https://en.seinanities.com/2026/12/vampire-survivors-ode-to-castlevania-guide-part-1.html']].map(([k,v])=>'<a href="'+v+'" target="_blank" rel="noopener noreferrer">'+k+' ↗</a>').join('')+'</div>')}
 function restart(next){
  stash();next.seals=b.seals.slice();b=next;view='run';save();modal.close();render();window.scrollTo(0,0)
@@ -550,7 +635,12 @@ const actions={
  saveSettings:()=>{stash();b.planned=false;b.slots=+$('#slots').value;modal.querySelectorAll('[data-setting]').forEach(el=>b.settings[el.dataset.setting]=el.checked);recorded()},
  toggleSeal:n=>{stash();tickList(b.seals,n);refreshPlan(true);save();render();seals()},
  clearSeals:()=>{stash();b.seals=[];refreshPlan(true);save();render();seals()},
- plans:showPlans,useplan:i=>restart(p.buildPlan(tmp.plans[+i])),
+ plans:showPlans,useplan:i=>{
+  const run=tmp.plans[+i];
+  if(!run||p.audit(run,done,state.lines).length){showPlans();return}
+  state.scope=run.group;
+  restart(p.buildPlan(run))
+ },
  chooseChar:n=>chooseChar(n),starterChoice:i=>chooseChar(tmp.character,tmp.options[+i]),
  chosen:n=>{
  const t=tmp.type;
@@ -579,8 +669,8 @@ const actions={
  recipe:n=>{stash();b.recipe=n;view='run';recorded();window.scrollTo(0,0);notify('Tracking '+n)},unrecipe:()=>{stash();delete b.recipe;recorded()},
  group:i=>{filter.group=i;render()},clearFilters:()=>{filter={group:'all',show:'open',query:'',sort:'relevance'};render()},
  tick:i=>{if(got(i))return;tickList(state.ticks,+i);refreshPlan(true);recorded();notify(done(i)?'Checked locally. Steam progress is unchanged.':'Local check removed.')},
- pin:i=>{tickList(state.pinned,+i);recorded();notify(state.pinned.includes(+i)?'Pinned to your run planner.':'Pin removed.')},
- line:n=>{tickList(state.lines,n);save();const top=modal.scrollTop;detail(tmp.detail);modal.scrollTop=top},
+ pin:i=>{tickList(state.pinned,+i);refreshPlan(true);recorded();notify(state.pinned.includes(+i)?'Pinned to your run planner.':'Pin removed.')},
+ line:n=>{tickList(state.lines,n);refreshPlan(true);save();render();const top=modal.scrollTop;detail(tmp.detail);modal.scrollTop=top},
  detail:i=>detail(+i),planGoal:()=>{if(tmp.build)restart(tmp.build)},
  adv:i=>{tickList(state.adv,+i);save();render()},advshow:()=>{state.showAdv=!state.showAdv;save();render()}
 };
@@ -597,11 +687,16 @@ document.addEventListener('input',e=>{
  if(id==='advq'){advQ=v;$('#advitems').innerHTML=advs()}
  if(id==='pickq'){tmp.query=v;pickerList()}
  if(id==='planq'){
+ for(const el of modal.querySelectorAll('.forecast,.altHeading'))el.hidden=!!v;
  let count=0;modal.querySelectorAll('[data-q]').forEach(item=>{item.hidden=!item.dataset.q.includes(p.clean(v));if(!item.hidden)count++});$('#noPlans').hidden=!!count
  }
 });
 document.addEventListener('change',e=>{
  const {id,value:v}=e.target;
+ if(['planGroup','planChar','planStage','planSets'].includes(id)){
+  const filters={group:$('#planGroup').value,char:$('#planChar').value,stage:$('#planStage').value,includeSets:$('#planSets').checked};
+  showPlans(filters);$('#'+id).focus();return
+ }
  if(id==='axis'){filter.axis=v;$('#goalitems').innerHTML=goalList()}
  if(id==='show'||id==='order'){filter[id==='order'?'sort':'show']=v;$('#goalitems').innerHTML=goalList()}
  if(id==='pickfilter'){tmp.filter=v;pickerList()}

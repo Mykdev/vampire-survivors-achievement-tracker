@@ -8,7 +8,7 @@ Plan a run around your remaining achievements. Nightfall includes 501 Steam goal
 
 1. Choose **Connect Steam** and paste your Steam Community profile or achievements URL. A custom URL name or SteamID64 also works.
 2. Choose **Look up achievements**. Nightfall hides earned achievements and builds runs from the remaining goals.
-3. After playing, use the refresh button next to your profile. The dashboard also checks for updates on reload. Successful lookups can be reused for up to 30 seconds. If you hit a limit, the refresh button shows when you can try again.
+3. After playing, use the refresh button next to your profile. Reloading restores your saved progress. Use the refresh button to request new Steam data. Successful lookups can be reused for up to 30 seconds. If you hit a limit, the refresh button shows when you can try again.
 
 Your Steam profile and Game details must be public. No installation, HTML import, sign-in or API key is required. **Continue manually** keeps a separate checklist. If a sync fails, your previous progress and active run stay available.
 
@@ -20,7 +20,9 @@ Open [Nightfall locally](http://127.0.0.1:17946/) and choose **Connect Steam**. 
 
 ## Plan a run
 
-- **Suggested runs** combines unfinished goals by character, stage, starter, equipment and settings. Match your weapon limit and seals to the game.
+- **Suggested runs** shows the recommended run first. Focus on one DLC or lock the character and stage for your next run. Set your weapon limit and seals to match the game. The collapsed forecast shows conditional follow-ups. Only currently playable runs have a Load button.
+- **Include unchecked set pieces** allows the solver to use spare slots for unconfirmed collection lines. Leave this off to keep the shopping list focused. Check individual evolutions in the achievement details after you obtain them.
+- **Sync after a run** to recalculate from confirmed progress. If you have edited your build, the planner keeps it until you load another run. Undo restores the previous build.
 - **Still to pick** shows all missing weapons, passives and cards. Map items, boss drops, gifts and items that need another weapon are labeled separately. Select an item to add it. Click an equipped slot to edit its level.
 - **Compare new items** ranks unequipped choices. Undo reverses the latest build change.
 - **Achievements** filters by character, weapon, map or special conditions. Select a goal to see a path through its prerequisites and the other goals it helps unlock. **Load prerequisite run** takes you to a playable step. Choose **Local checks** to revisit a check.
@@ -29,9 +31,13 @@ Open [Nightfall locally](http://127.0.0.1:17946/) and choose **Connect Steam**. 
 
 ### How the planner works
 
-Each achievement is a node. Unlock rewards connect it to goals that require that character, stage, relic or item. Some requirements allow several alternatives, such as a starter, a map pickup or an unlocked level-up item. Progress marks nodes complete. The graph is shared by every profile.
+The planner uses the same pipeline for every profile.
 
-The planner generates eligible setups, checks recipe ingredients and reserves inventory space. It compares several ways to pack compatible goals, ranks them by immediate targets and uses progress toward later unlocks to break ties. Cumulative counters and partial checklists appear separately. The ranking is a heuristic and cannot guarantee a minimum number of runs. It assumes the catalog's DLC is available. Purchases, drops and in-game conditions still matter.
+1. `rules.js` supplies game facts such as stage requirements, character gifts, alternate starters and pickup sources. `logic.js` compiles these facts and the catalog into an unlock graph. A goal can need several prerequisites, a choice of sources, or a minimum number of completed prerequisites.
+2. The planner finds the available goals and compatible character, starter, stage and mode combinations. It expands each recipe into ingredients and tracks whether each item can be obtained in that setup.
+3. `optimizer.js` searches combinations under the weapon, passive and arcana limits. Shared passives cost one slot. Incompatible evolutions cannot consume the same item. An independent check in `logic.js` rejects inconsistent plans.
+4. The search compares short sequences, recalculating the graph after each projected step. It looks up to four runs ahead, or two for broad searches. Forecasts assume the targets and listed checklist steps are completed. They never modify saved progress. Counters do not unlock future nodes in a forecast.
+5. The active build stays tied to the loaded goals. If an edit makes a goal impossible the app flags it. It lists the remaining ingredients, source, evolution order and newly available goals. The forecast is an estimate. Bounded search cannot guarantee a minimum number of runs.
 
 Suggestions depend on the bundled catalog and your entries. The tracker cannot see your live game, secret unlocks, partial counters or random offers. New achievements and changes to Steam's page format may require an update.
 
@@ -51,7 +57,7 @@ A shared D1 database stores a counter, the minute and a keyed client identifier 
 
 ## Development
 
-Run `node test.cjs` and `node lookup/test.mjs` with Node 20+ and Python 3 with SQLite 3.35+ for the in-memory database tests. The deployed lookup runs separately from static GitHub Pages. Its Worker source is in `lookup/worker.mjs`. Apply the migration in `lookup/drizzle/` to the Worker’s D1 binding `DB` and set a private random Worker secret named `NIGHTFALL_RATE_KEY`. Keep it out of source control. The tests use synthetic IPs and simulated Steam responses. To preview the static build, run `python -m http.server 8080 --bind 127.0.0.1` in a clean checkout and open [the preview](http://127.0.0.1:8080/). GitHub Pages can serve the repository root directly from the main branch.
+Run `node test.cjs`, `node optimizer.test.cjs` and `node lookup/test.mjs` with Node 20+ and Python 3 with SQLite 3.35+ for the in-memory database tests. The deployed lookup runs separately from static GitHub Pages. Its Worker source is in `lookup/worker.mjs`. Apply the migration in `lookup/drizzle/` to the Worker’s D1 binding `DB` and set a private random Worker secret named `NIGHTFALL_RATE_KEY`. Keep it out of source control. The tests use synthetic IPs and simulated Steam responses. To preview the static build, run `python -m http.server 8080 --bind 127.0.0.1` in a clean checkout and open [the preview](http://127.0.0.1:8080/). GitHub Pages can serve the repository root directly from the main branch.
 
 ## Project notice
 

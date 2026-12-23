@@ -1,5 +1,11 @@
 'use strict';
 function makePlanner(db){
+const engine=typeof module==='undefined'?RunSearch:require('./optimizer.js');
+const rules=(typeof module==='undefined'?nightfallRules:require('./rules.js'))();
+const {first,castle,emerald,moon,manor,places,people,gearOverride,gates,normal,hyper,choice,techs,collection,totals,standalone,banishes,survival31,pairedRelic,sanctuary,fishForms,floor,lateCastle,gifts,skins,skinGate,specialFloor,restrictedDrops,stageHyper,modes,starterLabels,bosses,movementGoals}=rules;
+function body(c,start,skin){
+ return skin||starterLabels[c]?.[start[0]]||(C[c]&&C[c].start[0]!==start[0]?'Alternate starter':'');
+}
 const {gear:G,chars:C,recipes:R,stages:S,goals}=db;
 const clean=s=>(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
 const keys=Object.keys,unique=a=>[...new Set(a.filter(Boolean))];
@@ -28,123 +34,20 @@ for(const g of goals)for(const [k,n] of g.gives)grants.set(k+clean(n),g.id);
 const charGate=c=>reward('characters',c);
 const stageGate=s=>reward('stages',s)||(S[s]?.dlc?280:undefined);
 const source=n=>reward('weapons',n)||reward('passive-items',n)||reward('arcanas',n);
-const first=['Antonio Belpaese','Imelda Belpaese','Pasqualina Belpaese','Gennaro Belpaese'];
-const castle='Ode to Castlevania',emerald='Emerald Diorama',moon='Mt. Moonspell',manor='Red Moon Manor';
+const floorGate=n=>lateCastle.has(n)?4127:stageGate(floor[n]);
 const stageNames=keys(S).sort((a,b)=>b.length-a.length);
 const gearNames=keys(G).sort((a,b)=>b.length-a.length);
 function inText(names,s){return names.find(n=>(' '+s.toLowerCase().replace(/[.!,]$/,'')+' ').includes(' '+n.toLowerCase()+' '))}
-// Locations implicit in the English descriptions, indexed by achievement, never by suggested run.
-const places={};
-function at(stage,...ids){for(const id of ids)places[id]=stage}
-at('Mad Forest',4879,1540);at('Inlaid Library',282,1048,1565,527);
-at('Dairy Plant',532,1049,776,2585);at('Gallo Tower',774,778,783,787,1298);
-at('Cappella Magna',1043,1050,1051);at('Green Acres',799,2591);
-at('Moongolow',1027,1031,4376,4865,5377);at('The Bone Zone',1280);
-at('Boss Rash',1801,4884);at('Eudaimonia M.',1294,1295,1296);
-at('Bat Country',1541,1542);at('Astral Stair',1566,1567,1792);at('Tiny Bridge',1795);
-at('Laborratory',1813,1814);at('Room 1665',1819,1820);
-at('The Lycaeum',4876,4878,4885);at('Biggus Discus',4889,4891,4892,5376);
-at(moon,1299,1311,1536,1538,1793,3097);at(manor,3099,3334,3338,3339,3340,3341,3344,3345);
-at('Lake Foscari',1544,1553,1561,1563,1794);at('Abyss Foscari',1554,1555,1562,1564);
-at('Polus Replica',3072,3088,3090,3091);at('Neo Galuga',3346,3586,3589,3592,3595,3598,3599);
-at('Hectic Highway',3355);
-at(castle,3601,3602,3603,3604,3606,3607,3611,3612,3613,3615,3845,3846,3852,3853,3854,3855,3856,3857,4126,4127,4352,4353,4373,4374,4375);
-at(emerald,4377,4620,4629,4630,4631,4632,4633,4634,4635,4638,4639);
-const people={
- 1286:['Iguana Gallo Valletto','Divano Thelma'],1553:['Keitha Muort'],1554:['Maruto Cuts'],1555:['Eleanor Uziron'],1564:['Eleanor Uziron'],
- 2566:['Iguana Gallo Valletto','Divano Thelma','Ghost Lino','Megalo Menya Moonspell'],
- 2590:["Zi'Appunta Belpaese"],2591:['Megalo Menya Moonspell'],3098:['Miang Moonspell'],3333:['Sargon'],3335:['Nameless Fool'],3343:["Baal'Thasar"],
- 3843:['Shanoa','Juste Belmont'],4127:['Richter Belmont'],4632:['Bonnie Blair','Formina Franklyn'],
- 4636:['Diva No. 5'],4637:['Diva No. 5'],4882:['Big Troubler'],4883:['Para Kooleo'],4890:['Amberborne'],4895:['Cannone Ladonna']
-};
-const gearOverride={
- 282:['Stone Mask'],1037:["Torrona's Box"],1536:['Night Sword'],1553:['Millionaire'],1554:['Legionnaire'],1555:['SpellStrom'],1564:['SpellStrom'],
- 2564:['Parm Aegis'],2580:["Karoma's Mana"],3097:['Pearl magatama'],3098:['Pearl magatama','Argent Flow'],
- 3333:['Velvet Dodecahedron','FireStall'],3334:['Descent Into Misery'],3340:['108 Bocce'],3343:['Velvet Dodecahedron','Damnation'],
- 4636:['Twin Dragon'],4637:['Super Missile'],4881:['Penshin Fatcha'],4882:['Game Killer'],4883:['Penshin Fatcha'],4894:['Carnagon Heart']
-};
-const gates={
- 1032:[1031],1033:[1031],1050:[1031],1051:[1031],1292:[1032,1033],1293:[532,774,778,799,1027,1031,1048,1049,1050,1280],
- 1294:[1293],1295:[1293],1296:[1294,1295],1555:[1554],1564:[1554],1820:[1818],2567:[2566],
- 772:[540],777:[772],798:[777],1030:[798],1046:[1030],
- 1282:[1292],4636:[4615],4890:[1819],4895:[1819],5377:[1294,1819],
- 3602:[3852],3607:[3853],3615:[3854],3845:[4127],3846:[4127],3856:[4127],3857:[4127],
- 3847:[3601],3848:[280],3850:[280],3851:[280],
- 4126:[4127],4127:[3855],4352:[4127],4372:[3847,3848,3849,3850,3851],
- 4882:[778,1051,4878],4884:[1567,1806]
-};
-const normal=[278,279,531,773,1042],hyper={537:1,517:2,788:3,1025:4,1052:5};
-const choice={4636:'Twin Dragon',4637:'Super Missile'};
-const techs={
- "Fleuret": "Crystalline Carve",
- "Dress Sword": "Shocking Rush",
- "Espada Ropera": "Mega Thrust",
- "Town Sword": "Swallow Slice",
- "Lordstar": "Airwave",
- "Dayblade": "Life Sprinkler",
- "Splashers": "Dual Whirlwind",
- "Pursuant Blades": "Dual Torrent",
- "Flamberge": "Bull Crush",
- "Zweihander": "Absetzen",
- "Galatyn": "Vandalize",
- "Punch": "Raksha",
- "Pressure Point": "Shenlong Firefist",
- "Gilded Hand": "Guanyin",
- "Kick": "Thunder Kick",
- "Triangle Kick": "Triple Dragon",
- "Saber Machine Gun": "Shockwave",
- "Hecaton Machine Gun": "Bombarding Fire",
- "Divergence": "Sunlight Shower",
- "Super Missile": "Ballistic Missiles",
- "Hydra Cannon": "Artificial Hailstorm",
- "Hyperion Bazooka": "Cosmic Rave",
- "Eagle Gun": "Falconfire",
- "Pendragon": "Bounding Shot",
- "Khukuri": "Moonfall Slash",
- "Jetstream": "Kaleidoscope",
- "Twin Dragon": "Gravedigger",
- "Gekkabijin": "Scattered Petals",
- "Bullova": "Hell's Fury",
- "Falconwind": "Reverse Delta",
- "Sanguine Star": "Blood Rage",
- "Blood Chalice": "Scarlet Harbinger",
- "Glaive": "Divine Lancer",
- "Feather Spear": "Stardust",
- "Lohengrin": "Triumvirate"
-};
-const collection=new Set([540,772,777,798,1030,1046,1282,1292,1293,1818,4372,...keys(hyper).map(Number)]);
-const totals=new Set([269,270,275,276,518,520,527,776,787,1043,1311,1561,1562,1796,1802,1807,1809,1814,2563,2578,2588,3088,3335,3338,3586,3589,3592,3602,3607,3615,4877,4886,4893,4895]);
-const standalone=new Set([1294,1295,1296,2566,2591,3085,3335,4882,4884,5377]);
-const banishes=new Set([1297,1543,1815,2569]);
-const survival31=new Set([797,1029,1035,1045]);
-const pairedRelic={783:778,1820:1819};
-const sanctuary='XX - Silent Old Sanctuary';
-const fishForms=['Tonno Subito','Tonnado',"Tonn'omoto","Tonn'oddeeo",'Tonne','Unsurpassed'];
-// Floors and gifts are alternate acquisition paths. They never enter the level-up pool.
-const floor={
- 'Stone Mask':'Inlaid Library','Night Sword':moon,'Pearl magatama':moon,'Descent Into Misery':manor,
- 'Glass Fandango':'Whiteout',Phas3r:'Space 54','Santa Javelin':'Laborratory','Parm Aegis':'The Coop',
- "Karoma's Mana":'Westwoods','Magi-Stone':'Westwoods','Lifesign Scan':'Polus Replica',
- 'Mart-Hello':'Biggus Discus','Penshin Fatcha':'The Lycaeum','Rock Riot':castle,'Gale Force':castle,
- 'Ice Fang':castle,'Raging Fire':castle,Fulgur:castle,Shuriken:castle,Discus:castle,'Curved Knife':castle,
- 'Keremet Bubbles':castle,Refectio:castle,Hex:castle,
- 'Emerald Rapture':emerald,Glaive:emerald,Flamberge:emerald,Bullova:emerald,Khukuri:emerald
-};
-const lateCastle=new Set(['Keremet Bubbles','Refectio','Hex']);
-const floorGate=n=>lateCastle.has(n)?4127:stageGate(floor[n]);
-const gifts={
- 'Eleanor Uziron':['SpellStream','SpellStrike'],Spiritoso:['LunarSight','LunarBight'],Gekkojin:['LunarSight','LunarBight'],
- Sargon:['FireBall','FireWall'],Cornell:['Sinestro Custos','Centralis Custos'],Barlowe:['Dominus Hatred','Dominus Agony']
-};
-const skins={'Tsunanori Mido':['Splashers'],'Bonnie Blair':['Kick'],'Formina Franklyn':['Eagle Gun'],'Diva No. 5':['Twin Dragon'],Siugnas:['Sanguine Star']};
-const skinGate={Splashers:4379,Kick:4383,'Eagle Gun':4611,'Twin Dragon':4615,'Sanguine Star':4622};
+const weaponCounter=id=>{const g=goalMap.get(id);return g.kind==='Counter'&&g.targets.length>0&&/damage with/i.test(g.desc)};
+const isFamily=t=>!!db.families[t.g.id];
+const automatic=new Set([...keys(hyper).map(Number),1292,1293,3840,4357]);
+const maxFinal=g=>/fully evolve/i.test(g.desc)&&g.targets.some(n=>G[n]?.max>1);
 const startGate=(c,n)=>skins[c]?.includes(n)?skinGate[n]:charGate(c);
 const starts=(c,done=()=>true)=>[C[c].start,...(skins[c]||[]).filter(n=>done(skinGate[n])).map(n=>[n])];
 const roster=keys(C).filter(c=>first.includes(c)||charGate(c));
 const providers={};
 for(const c of roster)for(const n of unique([...starts(c).flat(),...(gifts[c]||[])]))(providers[n]??=[]).push(c);
 const acquisition=n=>providers[n]||[];
-const specialFloor=new Set(['Silver Ring','Gold Ring','Metaglio Left','Metaglio Right']);
 function chain(n,seen=[]){const r=byResult[n];return r&&!seen.includes(n)?[...r.w.flatMap(a=>chain(a,[...seen,n])),r]:[]}
 function requirements(targets,lv=1,b=null){
  const need={},outputs=new Set(),kept=n=>b&&(b.items[n]||b.history.includes(n));
@@ -179,10 +82,7 @@ function makeNode(g,line){
  g.starters=unique(g.roots.flatMap(acquisition));
  g.mode={};
  if(/\binverse\b/i.test(g.desc)||id===5377)g.mode.Inverse=true;
- if(id===4638)g.mode.Inverse=false;
- if(id===4884)Object.assign(g.mode,{'Random Level Ups':true,'Random Events':true,Endless:false});
- if(id===4882)g.mode.Arcanas=true;
- if([2591,2566,3843].includes(id))g.mode.Endless=false;
+ Object.assign(g.mode,modes[id]);
  g.minutes=+(g.desc.match(/(?:survive |minute )(\d+)/i)?.[1]||0);
  g.kind=g.adv?'Adventure':collection.has(id)?'Milestone':totals.has(id)||id===5377||id>=4106&&id<=4113?'Counter':db.families[id]||[3840,3842,3843,4357].includes(id)?'Checklist':'Run';
  g.axis=standalone.has(id)?'Special':g.people.length?'Character':g.stage?'Map':g.targets.length?'Weapons':'Special';
@@ -196,6 +96,8 @@ function makeNode(g,line){
  if(banishes.has(id))add([772,1282],1,'Banish power-up or Queen Sigma');
  if(survival31.has(id))add([1295,273],1,'Endless or Clock Lancet survival route');
  if(g.stage)add([stageGate(g.stage)],1,g.stage);
+ const access=movementGoals.get(id);
+ if(access)add(access.providers.map(o=>o.unlock),1,'Reach '+access.name);
  if(g.people.length&&!g.people.some(c=>!charGate(c))){
   if(id===3843)for(const c of g.people)add([charGate(c)],1,c);
   else add(g.people.map(charGate),1,g.people.join(' or '));
@@ -229,6 +131,12 @@ function makeNode(g,line){
   const valid=options.filter(o=>o.id!==id);
   g.access.push({name:n,options:valid});
   if(!valid.some(o=>!o.id))add(valid.map(o=>o.id),1,n);
+  // A skin is an AND condition (character + alternate starter), while
+  // pool and floor sources remain alternatives to that entire route.
+  if(valid.some(o=>o.char&&charGate(o.char)!==o.id)){
+   const owners=valid.map(o=>o.char?charGate(o.char):o.id);
+   if(owners.every(Boolean))add(owners,1,n+' source');
+  }
  }
  // Two different floor pickups or two owners cannot occupy one run. At least
  // one of those ingredients must instead be in the pool or have a compatible source.
@@ -382,6 +290,8 @@ function method(n,b,done){
  if(gifts[b.char]?.includes(n))return 'Character gift';
  if(specialFloor.has(n))return done(1031)?'Map pickup':'';
  if(n==='Amimic')return b.stage==='Biggus Discus'?'Boss drop':'';
+ const drop=restrictedDrops[n];
+ if(drop&&!done(drop.gate))return b.stage===drop.stage&&drop.providers.some(x=>x.char===b.char&&done(x.unlock)&&(!x.skin||b.skin===x.skin))?drop.method:'';
  if(fishForms.includes(n))return b.items['Penshin Fatcha']?'Fish selection':'';
  if(floor[n]&&floor[n]===b.stage&&(!floorGate(n)||done(floorGate(n)))&&(!source(n)||!done(source(n))||n==='Descent Into Misery')){
   if(b.stage===castle&&['Rock Riot','Gale Force','Ice Fang','Raging Fire','Fulgur',...lateCastle].includes(n))return 'Boss drop';
@@ -421,7 +331,9 @@ function tasks(graph,done,lines=[]){
  }
  for(const g of graph.open){
   if(g.adv||g.kind==='Milestone')continue;
-  if(g.id===3843){
+  if(movementGoals.has(g.id)){
+   for(const provider of movementGoals.get(g.id).providers)if(done(provider.unlock))task(g,g.targets,[provider.char]).provider=provider;
+  }else if(g.id===3843){
    const left=g.people.filter(c=>!lines.includes(partKey(c)));
    for(const c of left)task(g,[],[c],partKey(c),left.length>1);
   }else if(db.families[g.id]){
@@ -447,7 +359,7 @@ function tasks(graph,done,lines=[]){
  return result
 }
 function setDefaults(b,done){
- const boss=normal.find(i=>goalMap.get(i).stage===b.stage);
+ const boss=stageHyper.find(i=>goalMap.get(i).stage===b.stage);
  b.settings.Hyper=boss?done(boss):false;
  b.settings.Arcanas=done(778);b.settings['Limit Break']=done(1050);
 }
@@ -466,6 +378,7 @@ function fitsMode(g,b,done){
  return true
 }
 function eligible(t,b,done){
+ if(t.provider?.skin&&t.provider.skin!==b.skin)return false;
  if(b.char==='Ghost Lino'&&![2566,3085].includes(t.g.id))return false;
  if(t.who.length&&!t.who.includes(b.char)||!fitsMode(t.g,b,done))return false;
  if(choice[t.g.id]&&b.start?.[0]!==choice[t.g.id])return false;
@@ -476,6 +389,7 @@ function eligible(t,b,done){
   if(![4884,2591].includes(b.special)||t.g.stage!==b.stage||t.need.length||t.who.length)return false;
  }
  if(t.g.id===1036&&b.settings['Random Level Ups'])return false;
+ if(!b.settings.Arcanas&&t.need.some(n=>G[n]?.type==='arcana'))return false;
  return true
 }
 // Torrona's Box requires six different evolved weapons, including a path for the
@@ -551,44 +465,6 @@ function material(t,b,done,live){
  if(t.targets.some(n=>b.seals.includes(n)&&!b.items[n]&&!b.history.includes(n)))return;
  return {...t,names,spec}
 }
-// Pack targets by marginal cost. Shared bases, passives and recipe steps occupy one slot.
-// Distinct evolutions which consume the same base (or catalyst) cannot share it.
-function pack(options,b,focus,prefer,style=0){
- const owned=keys(b.items),used=new Set(owned),taken=new Map(),included=new Set(),list=[];
- let w=entries(b,'weapon').length,p=entries(b,'passive').length,a=entries(b,'arcana').length;
- if(w>b.slots||p>6||a>3)return list;
- const density=new Map();
- for(const t of options)if(t.score)for(const n of t.names)density.set(n,(density.get(n)||0)+1);
- const rank=t=>{
-  let cost=0,share=0;
-  for(const n of t.names)if(!used.has(n)){cost++;share+=(density.get(n)||1)-1}
-  return (focus.has(t.g.id)?1e6:0)+(prefer.has(t.g.id)?1e5:0)+(t.score?1e4:0)+
-   (t.who.length?1000:0)+(cost?0:500)+(style===1?100*share-8*cost:style===2?50*Math.min(t.weight,5)-10*cost:100*(1+share)/Math.max(1,cost)-5*cost)+Math.min(t.weight,10);
- };
- const order=options.map(t=>[t,rank(t)]).sort((x,y)=>y[1]-x[1]||x[0].g.id-y[0].g.id);
- for(const [t] of order){
-  if(included.has(t.g.id)&&(!t.step||t.g.id===3842))continue;
-  let nw=w,np=p,na=a,ok=true;
-  for(const n of t.names)if(!used.has(n)){
-   if(G[n].type==='weapon')nw++;else if(G[n].type==='passive')np++;else na++;
-  }
-  if(nw>b.slots||np>6||na>3)continue;
-  const consumes=[];
-  for(const out of t.spec.outputs){
-   const r=byResult[out];
-   for(const n of [...r.w,...keys(r.p).filter(conditional)]){
-    if(taken.has(n)&&taken.get(n)!==out){ok=false;break}
-    consumes.push([n,out]);
-   }
-  }
-  if(!ok)continue;
-  w=nw;p=np;a=na;
-  for(const [n,out] of consumes)taken.set(n,out);
-  for(const n of t.names)used.add(n);
-  list.push(t);included.add(t.g.id);
- }
- return list
-}
 function summarize(chosen,b,done){
  const ids=unique(chosen.filter(t=>t.score||t.remaining&&chosen.filter(x=>x.g===t.g).length===t.remaining).map(t=>t.g.id));
  const bonus=unique(chosen.filter(t=>!ids.includes(t.g.id)).map(t=>t.g.id));
@@ -611,16 +487,41 @@ function summarize(chosen,b,done){
  }
  const projected=i=>done(i)||ids.includes(i);
  // Count only automatic awards whose full criteria are met by this very plan.
- for(const id of [...Object.keys(hyper).map(Number),1292,1293,3840,4357]){
+ for(const id of automatic){
   const g=goalMap.get(id);
   if(!done(id)&&g.prereq.some(i=>ids.includes(i))&&!prereq(g,projected).length)ids.push(id);
  }
  const special=chosen.some(t=>t.g.isolated);
  const side=chosen.filter(t=>!t.score&&(t.who.length||t.g.stage||t.step||t.need.length)).length;
- const score=ids.length*10000+Math.min(500,impact*4)+Math.min(80,side*4)+(character?30:0)+(map?12:0)-
-   keys(gear).length*.1-(b.settings.Inverse&&!chosen.some(t=>t.g.mode.Inverse)?3:0)-(special?1:0);
+ // A damage requirement on an equipped weapon is actionable this run.
+ // Never count it as a guaranteed unlock, nor use ambient totals to pad a run.
+ const damage=bonus.filter(weaponCounter);
+ const tied=chosen.filter(t=>t.who.length||t.g.stage||t.targets.some(n=>roots(n).some(w=>b.start?.includes(w)))).length;
+ const score=ids.length*10000+damage.length*8200+Math.min(600,impact*16)+Math.min(80,side*4)+
+   (character?30:0)+(map?12:0)+Math.min(180,tied*22)-
+   keys(gear).length*2-(b.settings.Inverse&&!chosen.some(t=>t.g.mode.Inverse)?40:0)-(special?1:0);
  const learn=unique(chosen.flatMap(t=>t.learn||[]));
- return {ids,bonus,score,gear,outputs:[...outputs],why,steps,character,map,impact,side,learn}
+ return {ids,bonus,score,gear,outputs:[...outputs],why,steps,character,map,impact,side,learn,damage}
+}
+// Steam exposes set awards, not every evolution in a set. Do not prescribe
+// unverified lines as filler. Attach them for free to a selected recipe, or
+// work on them explicitly when requested or when only set work remains.
+function candidates(usable,b,focus,prefer){
+ const direct=[],sets=[],ambient=[];
+ const wanted=t=>focus.has(t.g.id)||prefer.has(t.g.id);
+ for(const t of usable){
+  if(isFamily(t)&&!wanted(t)&&!b.includeSets)sets.push(t);
+  else if(t.g.kind==='Counter'&&!t.who.length&&!t.g.stage&&!t.need.length&&!wanted(t))ambient.push(t);
+  else direct.push(t);
+ }
+ if(!direct.length)return sets.length?sets:ambient;
+ const covered=new Set(direct.flatMap(t=>t.spec.outputs));
+ const starters=new Set([...(b.start||[]),...(gifts[b.char]||[])]);
+ for(const t of sets){
+  if(covered.has(t.step)||t.targets.some(n=>roots(n).some(w=>starters.has(w)))||
+   t.remaining===1&&t.g.group===direct[0].g.group)direct.push(t);
+ }
+ return direct
 }
 function solve(options,b,done,focus,prefer,live=false){
  const usable=[];
@@ -630,36 +531,99 @@ function solve(options,b,done,focus,prefer,live=false){
  }
  if(!usable.length||focus.size&&!usable.some(t=>focus.has(t.g.id)))return;
  let best;
- const passes=usable.length>8&&usable.filter(t=>t.need.length).length>5?3:1;
- for(let i=0;i<passes;i++){
-  const chosen=pack(usable,b,focus,prefer,i);
+ const pool=candidates(usable,b,focus,prefer);
+ const jobs=pool.map(t=>{
+  const consumes=t.spec.outputs.flatMap(out=>{
+   const r=byResult[out];
+   return [...r.w,...keys(r.p).filter(conditional)].map(n=>[n,out]);
+  });
+  const value=(focus.has(t.g.id)?1e7:0)+(prefer.has(t.g.id)?1e5:0)+
+   (t.score?10000:weaponCounter(t.g.id)?8200:80)+Math.min(50,t.weight*4);
+  return {task:t,value,need:t.names,consumes,mutex:t.g.kind==='Checklist'&&!isFamily(t)?t.g.id:null}
+ });
+ const solutions=engine.bundles(jobs,{held:keys(b.items),kind:n=>G[n].type,
+  capacity:{weapon:b.slots,passive:6,arcana:3},width:options.length>45&&!live?5:48});
+ let top=-Infinity;
+ for(const chosen of solutions){
   if(!chosen.length||focus.size&&!chosen.some(t=>focus.has(t.g.id)))continue;
   const result=summarize(chosen,b,done);
-  if(!best||best.score<result.score)best=result;
+  const value=result.score+unique(chosen.filter(t=>prefer.has(t.g.id)).map(t=>t.g.id)).length*100000;
+  if(value>top){top=value;best=result}
  }
  return best
 }
+function scoped(graph,done,lines,group){
+ const all=tasks(graph,done,lines);
+ if(group==null||group==='all')return all;
+ const selected=all.filter(t=>t.g.group===+group);
+ if(selected.length)return selected;
+ // A closed DLC can point back to a base-game prerequisite.
+ const frontier=new Set(goals.filter(g=>g.group===+group&&!done(g.id)).flatMap(g=>[...graph.frontier(g.id)]));
+ return all.filter(t=>frontier.has(t.g.id))
+}
+// A separate check on candidate plans catches stale rules and malformed
+// loadouts before a run can be recommended, simulated or loaded.
+function audit(r,done,lines=[]){
+ const errors=[],b=buildPlan(r),ids=[...r.ids,...r.bonus],known=new Set([...keys(b.items),...keys(r.gear)]);
+ if(!openChar(b.char,done)||!starts(b.char,done).some(a=>a.join('|')===b.start.join('|')))errors.push('starter');
+ if(!S[b.stage]||stageGate(b.stage)&&!done(stageGate(b.stage)))errors.push('stage');
+ if(new Set(ids).size!==ids.length)errors.push('duplicate');
+ for(const id of ids){
+  const g=goalMap.get(id);
+  if(!g||done(id)){errors.push('completed '+id);continue}
+  const before=automatic.has(id)?i=>done(i)||r.ids.includes(i):done;
+  if(missing(g,before,lines).length)errors.push('prerequisite '+id);
+  if(choice[id]&&choice[id]!==b.start[0])errors.push('skin '+id);
+  if(g.isolated&&r.special!==id)errors.push('exclusive '+id);
+  if(!fitsMode(g,b,done)||g.people.length&&!g.people.includes(b.char))errors.push('conditions '+id);
+ }
+ for(const [type,limit] of Object.entries({weapon:b.slots,passive:6,arcana:3})){
+  if([...known].filter(n=>G[n]?.type===type).length>limit)errors.push(type+' slots');
+ }
+ for(const n of known)if(b.seals.includes(n)||!method(n,b,done))errors.push('unavailable '+n);
+ const spent=new Map();
+ for(const out of r.outputs){
+  const rec=byResult[out];
+  if(!rec||b.seals.includes(out)){errors.push('recipe '+out);continue}
+  for(const n of [...rec.w,...keys(rec.p)]){
+   if(!known.has(n)&&!r.outputs.includes(n))errors.push('missing '+n);
+   if(!rec.w.includes(n)&&!conditional(n))continue;
+   if(spent.has(n)&&spent.get(n)!==out)errors.push('reuse '+n);
+   spent.set(n,out);
+  }
+ }
+ return errors
+}
 function bestRuns(done,opts={}){
- const graph=progress(done,opts.lines),all=tasks(graph,done,opts.lines),focus=opts.goal?graph.frontier(opts.goal):new Set();
+ const graph=progress(done,opts.lines),all=scoped(graph,done,opts.lines,opts.group),focus=opts.goal?graph.frontier(opts.goal):new Set();
  if(opts.goal&&!focus.size)return [];
- const slots=opts.slots??6,seals=opts.seals||[],prefer=new Set(opts.pinned||[]);
+ const slots=opts.slots??6,seals=opts.seals||[],prefer=new Set((opts.pinned||[]).flatMap(id=>[...graph.frontier(id)]));
+ const farm=done(280)?'Inlaid Library':'Mad Forest';
  const ordinary=all.filter(t=>!t.g.isolated),special=all.filter(t=>t.g.isolated);
  const plans=new Map();
- function evaluate(c,start,s,options,settings={},solo=0,limit=slots){
+ function evaluate(c,start,s,options,settings={},solo=0,limit=slots,provider=null){
+  if(opts.char&&opts.char!==c||opts.stage&&opts.stage!==s)return;
   if(!openChar(c,done)||stageGate(s)&&!done(stageGate(s))||start.some(n=>seals.includes(n))||start.length>limit)return;
   const b=fresh(c,s,start);setDefaults(b,done);Object.assign(b.settings,settings);
   if(b.settings.Inverse&&!done(1294)||b.settings.Endless&&!done(1295))return;
-  b.seals=seals;b.slots=limit;b.special=solo;
+  b.seals=seals;b.slots=limit;b.special=solo;b.skin=provider?.skin;b.includeSets=!!opts.includeSets;
   const plan=solve(options,b,done,focus,prefer);
   if(!plan)return;
-  if(!plan.character&&c!==fallback&&!solo||!plan.map&&s!=='Mad Forest'&&!solo)return;
+  if(!plan.character&&c!==fallback&&!solo||!plan.map&&s!==(opts.stage||farm)&&!solo)return;
+  const planned=[...plan.ids,...plan.bonus];
+  plan.pins=planned.filter(id=>prefer.has(id));
+  plan.score+=plan.pins.length*100000;
+  // A pack composed solely of unverified set work is useful as a separate
+  // option but should never outrank directly earnable achievements.
+  if(!plan.pins.length&&!focus.size&&planned.every(id=>db.families[id]))plan.score-=40000;
+  plan.group=opts.group??'all';plan.includeSets=b.includeSets;
   const key=[...plan.ids,...plan.bonus,...plan.steps.map(x=>x[1])].sort().join('|');
   const prev=plans.get(key);
-  if(!prev||plan.score>prev.score)plans.set(key,{...plan,char:c,start,stage:s,settings:b.settings,slots:limit,seals:seals.slice(),special:solo,focus:[...focus].filter(i=>plan.ids.includes(i)||plan.bonus.includes(i))});
+  if(!prev||plan.score>prev.score)plans.set(key,{...plan,char:c,start,stage:s,skin:b.skin,settings:b.settings,slots:limit,seals:seals.slice(),special:solo,focus:[...focus].filter(i=>plan.ids.includes(i)||plan.bonus.includes(i))});
  }
  // Expand only characters, starters and locations that contribute to an open objective.
- const fallback=[...first,...roster].find(c=>openChar(c,done)&&C[c].start.length&&C[c].start.every(n=>!seals.includes(n)));
- const chars=new Set(fallback?[fallback]:[]),maps=new Set(['Mad Forest']);
+ const fallback=opts.char||[...first,...roster].find(c=>openChar(c,done)&&C[c].start.length&&C[c].start.every(n=>!seals.includes(n)));
+ const chars=new Set(fallback?[fallback]:[]),maps=new Set([farm]);
  for(const t of ordinary){
   for(const c of t.who)chars.add(c);
   if(t.g.stage)maps.add(t.g.stage);
@@ -669,19 +633,23 @@ function bestRuns(done,opts={}){
    for(const c of acquisition(n))chars.add(c);
   }
  }
- const openMaps=[...maps].filter(s=>!stageGate(s)||done(stageGate(s)));
- for(const c of chars){
-  if(!openChar(c,done))continue;
+ const openMaps=(opts.stage?[opts.stage]:[...maps]).filter(s=>S[s]&&(!stageGate(s)||done(stageGate(s))));
+ for(const c of opts.char?[opts.char]:chars){
+  if(!C[c]||!openChar(c,done))continue;
   for(const start of starts(c,done)){
    const pool=ordinary.filter(t=>(!t.who.length||t.who.includes(c))&&t.need.every(n=>start.includes(n)||gifts[c]?.includes(n)||!source(n)||done(source(n))||floor[n]));
    if(!pool.length||focus.size&&!pool.some(t=>focus.has(t.g.id)))continue;
    for(const s of openMaps){
+    // For an arbitrary stage we already have one representative farm.
+    // Skip the cross product when neither a gate nor a pickup can use it.
+    if(!opts.stage&&s!==farm&&!pool.some(t=>t.g.stage===s||t.need.some(n=>floor[n]===s&&(!source(n)||!done(source(n))))))continue;
     const here=pool.filter(t=>!t.g.stage||t.g.stage===s);
     if(!here.length||focus.size&&!here.some(t=>focus.has(t.g.id)))continue;
     const extra=here.some(t=>t.g.minutes>S[s].minutes)&&done(1295)&&S[s].minutes===30;
     const inverse=here.some(t=>t.g.mode.Inverse);
-    const normalMode=!inverse||here.some(t=>t.g.mode.Inverse===false);
+    const normalMode=!inverse||here.some(t=>!t.g.mode.Inverse);
     if(normalMode)evaluate(c,start,s,here,{Endless:extra});
+    if(extra&&here.some(t=>t.g.mode.Endless===false))evaluate(c,start,s,here);
     if(inverse)evaluate(c,start,s,here,{Inverse:true,Endless:extra});
     if(c==='Space Dude'&&here.some(t=>t.g.id===1821)&&slots>1)evaluate(c,start,s,here,{},0,1);
    }
@@ -690,8 +658,8 @@ function bestRuns(done,opts={}){
  for(const t of special){
   const g=t.g,cs=t.who.length?t.who:(fallback?[fallback]:[]);
   for(const c of cs)if(openChar(c,done)){
-   const s=g.stage||(g.id===4882&&done(537)?'Il Molise':g.id===3085&&done(1038)?'Cappella Magna':'Mad Forest');
-   evaluate(c,C[c].start,s,[t,...ordinary.filter(x=>x.g.stage===s)],g.mode,g.id);
+   const s=g.stage||opts.stage||(g.id===4882&&done(537)?'Il Molise':g.id===3085&&done(1038)?'Cappella Magna':'Mad Forest');
+   evaluate(c,C[c].start,s,[t,...ordinary.filter(x=>x.g.stage===s)],g.mode,g.id,slots,t.provider);
   }
  }
  const rank=(x,y)=>y.score-x.score||x.char.localeCompare(y.char)||x.stage.localeCompare(y.stage);
@@ -700,15 +668,80 @@ function bestRuns(done,opts={}){
  const seen=new Set(),out=[];
  for(const r of sorted){
   const keys=[...r.ids,...r.bonus,...r.steps.map(x=>x[1])];
-  if(keys.every(i=>seen.has(i)))continue;
+  if(keys.every(i=>seen.has(i))&&!opts.alternatives||audit(r,done,opts.lines).length)continue;
   out.push(r);for(const i of keys)seen.add(i);
  }
  return out
 }
+// The active profile is read-only here. A forecast stores only deltas,
+// so manual checks, pins and Steam progress are never affected by a search.
+function project(state,r){
+ const earned=new Set(state.earned),lines=new Set(state.lines);
+ for(const id of r.ids)earned.add(id);
+ for(const [,step] of r.steps)lines.add(step);
+ return {earned,lines}
+}
+function schedule(done,opts={}){
+ const first=bestRuns(done,opts);
+ const remaining=goals.filter(g=>!done(g.id)).length;
+ const initial={earned:new Set(),lines:new Set(opts.lines||[])};
+ const key=s=>JSON.stringify([[...s.earned].sort(),[...s.lines].sort()]);
+ const generate=s=>bestRuns(id=>done(id)||s.earned.has(id),{
+  slots:opts.slots,seals:opts.seals,lines:[...s.lines],group:opts.group,pinned:opts.pinned,includeSets:opts.includeSets
+ });
+ // A broad frontier gets a shorter horizon to keep a browser responsive.
+ // Hold a constrained first choice only for this run. Future runs can
+ // change character and stage once the projected unlocks become available.
+ const broad=first.length>24||remaining>160;
+ const path=engine.sequence({
+  first,initial,generate,advance:project,key,
+  depth:broad?2:4,width:broad?1:4,
+  utility:(r,from,to,step)=>{
+   const gain=to.earned.size-from.earned.size;
+   const parts=to.lines.size-from.lines.size;
+   const reward=gain*1000+Math.min(parts,5)*18+Math.min(80,r.impact*4);
+   return (reward+Math.min(3,r.damage.length)*160)*(.92**step)+
+    (!step?r.pins.length*100000:0);
+  }
+ });
+ const head=path[0]||first[0];
+ const plans=head?[head,...first.filter(r=>r!==head)]:[];
+ return {plans,path}
+}
+// Derive instructions from the exact selected outcomes, not from every
+// recipe in the catalog. Dependencies must precede the item they produce.
+function describe(r,b,done,lines=[]){
+ const targets=[...r.ids,...r.bonus].map(i=>goalMap.get(i));
+ const outputs=[],seen=new Set();
+ function visit(n){
+  if(seen.has(n)||!byResult[n]||b.history.includes(n)||b.items[n])return;
+  seen.add(n);
+  const rec=byResult[n];
+  rec.w.forEach(visit);
+  const final=targets.some(g=>maxFinal(g)&&g.targets.includes(n));
+  const unlocks=targets.filter(g=>g.targets.includes(n)&&!isFamily({g})).map(g=>g.id);
+  outputs.push({name:n,weapons:rec.w,passives:Object.entries(rec.p),final,unlocks,
+   glimmers:rec.w.filter(w=>techs[w]).map(w=>techs[w])});
+ }
+ r.outputs.forEach(visit);
+ const needs=keys(r.gear).filter(n=>!b.items[n]&&!b.history.includes(n));
+ const acquisition=needs.map(n=>({n,method:method(n,b,done),for:r.why[n]}));
+ const projected=id=>done(id)||r.ids.includes(id);
+ const opens=unique(r.ids.flatMap(id=>goalMap.get(id).children)).filter(id=>{
+  if(projected(id))return false;
+  const next=goalMap.get(id);
+  return missing(next,done,lines).length&&!missing(next,projected,lines.concat(r.steps.map(x=>x[1]))).length
+ });
+ return {outputs,acquisition,opens,skin:body(b.char,b.start||[],b.skin),
+  damage:targets.filter(g=>weaponCounter(g.id)),
+  finish:targets.filter(maxFinal).flatMap(g=>g.targets.filter(n=>G[n].max>1)),
+  portals:unique(targets.map(g=>bosses[g.id]))}
+}
 function buildPlan(r){
  const b=fresh(r.char,r.stage,r.start);
  b.settings={...r.settings};b.slots=r.slots;b.seals=r.seals.slice();b.focus=r.focus.slice();
- b.plan=[...r.ids,...r.bonus];b.special=r.special;b.planned=true;b.rules=5;
+ b.plan=[...r.ids,...r.bonus];b.special=r.special;b.planned=true;b.rules=6;
+ b.skin=r.skin;b.lines=r.steps.map(s=>s[1]);b.group=r.group??'all';b.includeSets=r.includeSets;
  return b
 }
 function nextRun(g,b,done,lines=[]){
@@ -718,7 +751,11 @@ function nextRun(g,b,done,lines=[]){
 }
 
 function advice(b,done,lines=[]){
- const graph=progress(done,lines),options=tasks(graph,done,lines);
+ const graph=progress(done,lines),frozen=b.planned&&b.rules===6&&b.plan?.length;
+ // Gear edits can make a target impossible. Never quietly replace it with
+ // an unrelated achievement, or backfill slots with a different set.
+ const options=frozen?tasks(graph,done,lines).filter(t=>b.plan.includes(t.g.id)&&
+  (!t.step||b.lines?.includes(t.step))):scoped(graph,done,lines,b.group);
  const badChar=b.char&&!openChar(b.char,done),gate=stageGate(b.stage);
  const valid=b.char&&b.stage&&!badChar&&(!gate||done(gate))&&(!b.settings.Inverse||done(1294))&&(!b.settings.Endless||done(1295))&&
   (!b.settings['Random Events']||done(1567))&&(!b.settings['Random Level Ups']||done(1806))&&
@@ -730,7 +767,9 @@ function advice(b,done,lines=[]){
   const solo=options.find(t=>t.g.isolated&&t.g.stage===b.stage&&fitsMode(t.g,b,done)&&(!t.who.length||t.who.includes(b.char))&&(goalFocus.has(t.g.id)||[1294,1295,1296,4884,2591].includes(t.g.id)));
   if(solo)snapshot.special=solo.g.id;
  }
- const plan=valid&&solve(options,snapshot,done,new Set(),prefer,true)||{ids:[],bonus:[],steps:[],gear:{},why:{},outputs:[]};
+ const plan=valid&&solve(options,snapshot,done,new Set(),prefer,true)||{ids:[],bonus:[],steps:[],gear:{},why:{},outputs:[],damage:[]};
+ const lost=frozen?b.plan.filter(id=>!done(id)&&!plan.ids.includes(id)&&!plan.bonus.includes(id)&&
+  !(db.families[id]&&b.lines?.filter(n=>db.families[id].includes(n)).every(n=>lineDone(n,done,lines)))):[];
  const goalsHere=plan.ids.map(i=>goalMap.get(i)),side=plan.bonus.map(i=>goalMap.get(i));
  const scores={},reserve=new Set([...keys(plan.gear),...plan.outputs]),blocked=new Set(),extras=new Map();
  const targets=new Set(plan.outputs);
@@ -767,9 +806,9 @@ function advice(b,done,lines=[]){
  const live=R.filter(r=>targets.has(r.out)&&r.w.some(n=>b.items[n])&&!b.items[r.out]&&!b.history.includes(r.out))
    .map(r=>({...r,...check(b,r)})).sort((a,c)=>c.ready-a.ready||a.lack.length-c.lack.length);
  const picks=Object.values(scores).sort((a,c)=>c.score-a.score),pickups=[...extras.values()];
- return {picks,live,goalsHere,side,plan,pickups,shopping:[...picks,...pickups],blocked:[...blocked],reserve:[...reserve]}
+ return {picks,live,goalsHere,side,plan,pickups,shopping:[...picks,...pickups],blocked:[...blocked],reserve:[...reserve],lost}
 }
-return {clean,from,goalMap,byResult,owners,roots,chain,asName,charGate,stageGate,source,entries,fit,check,fresh,bestRuns,buildPlan,prereq,missing,progress,advice,evolve,nextRun,available,method,partKey,lineSource,lineDone,pendingLines,starts,startGate,fishForms,openChar,techs};
+return {clean,from,goalMap,byResult,owners,roots,chain,asName,charGate,stageGate,source,entries,fit,check,fresh,bestRuns,buildPlan,prereq,missing,progress,advice,evolve,nextRun,available,method,partKey,lineSource,lineDone,pendingLines,starts,startGate,fishForms,openChar,techs,describe,schedule,body,audit};
 }
 if(typeof module!=='undefined')module.exports=makePlanner;
 
